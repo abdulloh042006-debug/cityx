@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CityX — 1-Modul: Toshkent 3D Metro va Transport Studiyasi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #060b16;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    #canvasWrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvasWrap:active { cursor: grabbing; }
+    .glass {
+      background: rgba(9, 15, 29, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .asset-pill {
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    .asset-pill.active {
+      background: rgba(0, 229, 255, 0.22);
+      border-color: #00e5ff;
+      color: #e0f2fe;
+      box-shadow: 0 0 18px -5px rgba(0, 229, 255, 0.75);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 60;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvasWrap"></div>
+
+  <!-- Top HUD Bar -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto shadow-xl">
+      <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-display font-bold text-slate-950 text-xs shadow-lg shadow-cyan-500/30">
+        X
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="font-display font-bold tracking-wide text-sm text-white">City<span class="text-cyan-400">X</span></span>
+          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">YHQ + 3D</span>
+        </div>
+        <p id="clockStatus" class="text-[10px] text-slate-400 font-mono">☀️ 12:00 · Svetofor: Yashil</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="toggleTimeBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-amber-300 flex items-center gap-1 transition shadow-lg">
+        <span id="timeIcon">🌅</span>
+        <span id="timeLabel">Avto kun/tun</span>
+      </button>
+      <button id="toggleMotionBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-200 flex items-center gap-1 transition shadow-lg">
+        <span id="motionIcon">⏸</span>
+      </button>
+      <button id="shareShotBtn" type="button" class="glass hover:bg-cyan-500/30 border-cyan-400/40 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-200 flex items-center gap-1 transition shadow-lg">
+        <span>📸</span>
+        <span class="hidden sm:inline">Rasm / Share</span>
+      </button>
+      <button id="resetCamBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 transition shadow-lg">
+        ↺
+      </button>
+    </div>
+  </header>
+
+  <!-- Right Floating Camera Hints -->
+  <div class="fixed right-3 top-20 z-20 hidden md:flex flex-col gap-1.5 glass rounded-xl px-3 py-2.5 text-[11px] text-slate-300 pointer-events-none">
+    <div class="font-semibold text-cyan-300 mb-0.5">3D Boshqaruv</div>
+    <div>🖱️ Chap tugma — 360° aylantirish</div>
+    <div>🔍 G‘ildirak — yaqinlashtirish</div>
+    <div>✋ O‘ng tugma — siljitish</div>
+    <div>📸 PrintScreen — ulashish oynasi</div>
+  </div>
+
+  <!-- Bottom Asset Selector & Compact Spec Card -->
+  <footer class="fixed bottom-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-2 pointer-events-none max-w-5xl mx-auto">
+    <div class="glass rounded-2xl px-3.5 py-2.5 pointer-events-auto shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 id="specTitle" class="text-xs sm:text-sm font-bold text-white truncate">To‘liq 1-Modul Sahna (YHQ + Svetofor + Metro)</h1>
+          <span id="specTag" class="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">TO‘QNASHUVSIZ AI</span>
+        </div>
+        <p id="specDesc" class="text-[11px] text-slate-300 mt-0.5 leading-snug line-clamp-2">4 qatorli yo‘l, svetofor, xavfsiz oraliq masofa, burilish chirog‘i bilan quvib o‘tish va silliq kun-tun almashinuvi.</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 text-[10px] font-mono text-cyan-300 bg-slate-900/80 px-2.5 py-1 rounded-lg border border-slate-700/80 self-start sm:self-center">
+        <span id="specDims">Estakada: 6.0m · Poyezd: 78.5m</span>
+      </div>
+    </div>
+
+    <!-- Scrollable Focus Pills -->
+    <div id="assetBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pointer-events-auto">
+      <button type="button" data-focus="all" class="asset-pill active glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🌆 To‘liq sahna</button>
+      <button type="button" data-focus="station" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚇 Metro Bekati</button>
+      <button type="button" data-focus="train" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚄 81-765.5 Poyezd</button>
+      <button type="button" data-focus="yutong" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚌 Yutong</button>
+      <button type="button" data-focus="gelik" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚙 Gelik G63</button>
+      <button type="button" data-focus="malibu" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚗 Malibu XL</button>
+      <button type="button" data-focus="cobalt" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚘 Cobalt</button>
+      <button type="button" data-focus="damas" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚐 Damas</button>
+      <button type="button" data-focus="taxi" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🚕 Taksi</button>
+    </div>
+  </footer>
+
+  <!-- Screenshot & Share Modal -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-4 sm:p-5 shadow-2xl border border-cyan-400/30 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white">📸 Rasm tayyor — ulashasizmi?</h2>
+          <p class="text-[11px] text-slate-400">CityX brend ramkasi bilan tayyorlandi</p>
+        </div>
+        <button id="closeShareModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold transition">✕</button>
+      </div>
+
+      <div class="rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-900">
+        <img id="sharePreviewImg" alt="CityX 3D skrinshot" class="w-full h-auto block max-h-[42vh] object-contain" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="nativeShareBtn" type="button" class="col-span-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition shadow-lg">
+          📲 Ulashish (Instagram / Telegram / Do‘stlar)
+        </button>
+        <button id="downloadShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+          📥 Yuklab olish (PNG)
+        </button>
+        <button id="copyShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+          📋 Nusxalash
+        </button>
+        <button id="tgShareBtn" type="button" class="col-span-2 py-2 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+          ✈️ Telegram’da ulashish
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast glass px-4 py-2 rounded-xl border border-cyan-400/50 text-xs font-semibold text-cyan-200 shadow-2xl"></div>
+
+  <script>
+    (function () {
+      const container = document.getElementById('canvasWrap');
+      const scene = new THREE.Scene();
+
+      // Renderer with preserveDrawingBuffer: true for crisp screenshots
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      container.appendChild(renderer.domElement);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.2, 420);
+      const camState = {
+        theta: 0.68,
+        phi: 1.06,
+        radius: 36,
+        target: new THREE.Vector3(0, 3.2, 4),
+        goalTheta: 0.68,
+        goalPhi: 1.06,
+        goalRadius: 36,
+        goalTarget: new THREE.Vector3(0, 3.2, 4),
+        followObject: null
+      };
+
+      // Day/Night smooth continuous cycle state:
+      // timeMode: 'auto' (imperceptible slow continuous cycle) | 'day' | 'night'
+      // cyclePhase in [0, 1): 0.0 = noon, 0.25 = golden sunset, 0.5 = midnight, 0.75 = dawn
+      const appState = {
+        timeMode: 'auto',
+        cyclePhase: 0.08,
+        targetPhase: 0.08,
+        playing: true,
+        activeFocus: 'all'
+      };
+
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // Procedural Textures
+      function makeRoadTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#242933';
+        ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 3200; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
+          ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+        }
+        // Solid outer borders
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(10, 0, 7, 512);
+        ctx.fillRect(495, 0, 7, 512);
+        // Double yellow center line (4-lane avenue: 2 lanes each direction)
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(249, 0, 5, 512);
+        ctx.fillRect(258, 0, 5, 512);
+        // Dashed lane dividers between inner & outer lanes
+        ctx.fillStyle = 'rgba(241,245,249,0.78)';
+        for (let y = 16; y < 512; y += 64) {
+          ctx.fillRect(130, y, 5, 34);
+          ctx.fillRect(377, y, 5, 34);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 9);
+        return tex;
+      }
+
+      function makeMarbleTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#e8edf2';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 256; i += 32) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+        }
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, 14, 256);
+        ctx.fillRect(242, 0, 14, 256);
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 10);
+        return tex;
+      }
+
+      function makeSignTexture(text, bg, fg, accent) {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 512, 128);
+        if (accent) {
+          ctx.fillStyle = accent;
+          ctx.fillRect(0, 0, 512, 10);
+          ctx.fillRect(0, 118, 512, 10);
+        }
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 46px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 256, 66);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeMetroMTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(128, 128, 104, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = '900 132px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('M', 128, 138);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeTaxiDoorTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#f5f2e6';
+        ctx.fillRect(0, 0, 256, 128);
+        const sq = 16;
+        for (let i = 0; i < 16; i++) {
+          ctx.fillStyle = i % 2 === 0 ? '#111827' : '#f5f2e6';
+          ctx.fillRect(i * sq, 44, sq, sq);
+          ctx.fillStyle = i % 2 === 1 ? '#111827' : '#f5f2e6';
+          ctx.fillRect(i * sq, 60, sq, sq);
+        }
+        ctx.fillStyle = '#111827';
+        ctx.font = 'bold 26px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('T · CITYX TAXI', 128, 102);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      sunLight.position.set(28, 42, 22);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 5;
+      sunLight.shadow.camera.far = 140;
+      sunLight.shadow.camera.left = -48;
+      sunLight.shadow.camera.right = 48;
+      sunLight.shadow.camera.top = 48;
+      sunLight.shadow.camera.bottom = -48;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const nightEmissives = [];
+      const nightPointLights = [];
+
+      // Ground & 4-Lane Avenue (Width = 15m, Z from 3.5 to 18.5, center at Z = 11.0)
+      // Lanes (Right-hand traffic — Uzbekistan YHQ):
+      // Westbound (-X): Outer slow/bus lane Z = 5.5, Inner passing lane Z = 9.0
+      // Eastbound (+X): Inner passing lane Z = 13.0, Outer slow lane Z = 16.5
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(190, 190),
+        new THREE.MeshStandardMaterial({ color: 0x3f6b47, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const roadTex = makeRoadTexture();
+      roadTex.rotation = Math.PI / 2;
+      roadTex.center.set(0.5, 0.5);
+
+      const mainRoad = new THREE.Mesh(
+        new THREE.PlaneGeometry(150, 15.2),
+        new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.86 })
+      );
+      mainRoad.rotation.x = -Math.PI / 2;
+      mainRoad.position.set(0, 0.03, 11.0);
+      mainRoad.receiveShadow = true;
+      scene.add(mainRoad);
+
+      // Zebra Pedestrian Crosswalk at X = 0 + Stop Lines (X = -3.8 for +X, X = +3.8 for -X)
+      const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      for (let z = 4.2; z <= 17.8; z += 1.2) {
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.55), zebraMat);
+        bar.rotation.x = -Math.PI / 2;
+        bar.position.set(0, 0.045, z);
+        scene.add(bar);
+      }
+      // White stop lines (YHQ 1.12)
+      const stopLineEast = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 7.0), zebraMat);
+      stopLineEast.rotation.x = -Math.PI / 2;
+      stopLineEast.position.set(-3.8, 0.045, 14.8);
+      scene.add(stopLineEast);
+
+      const stopLineWest = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 7.0), zebraMat);
+      stopLineWest.rotation.x = -Math.PI / 2;
+      stopLineWest.position.set(3.8, 0.045, 7.2);
+      scene.add(stopLineWest);
+
+      // =========================================================================
+      // TRAFFIC LIGHT (SVETOFOR — Red / Yellow / Green with real YHQ timing)
+      // =========================================================================
+      const trafficLights = { red: [], yellow: [], green: [] };
+      function createTrafficLight(x, z, facingRotY) {
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.11, 5.0, 8),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7 })
+        );
+        pole.position.y = 2.5;
+        pole.castShadow = true;
+        g.add(pole);
+
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 1.32, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
+        );
+        box.position.y = 4.4;
+        g.add(box);
+
+        const rMat = new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0xef4444, emissiveIntensity: 0 });
+        const yMat = new THREE.MeshStandardMaterial({ color: 0x422006, emissive: 0xfacc15, emissiveIntensity: 0 });
+        const gMat = new THREE.MeshStandardMaterial({ color: 0x052e16, emissive: 0x22c55e, emissiveIntensity: 2.2 });
+        trafficLights.red.push(rMat);
+        trafficLights.yellow.push(yMat);
+        trafficLights.green.push(gMat);
+
+        [
+          { mat: rMat, y: 4.8 },
+          { mat: yMat, y: 4.4 },
+          { mat: gMat, y: 4.0 }
+        ].forEach(l => {
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), l.mat);
+          bulb.position.set(0.2, l.y, 0);
+          g.add(bulb);
+          const bulbBack = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), l.mat);
+          bulbBack.position.set(-0.2, l.y, 0);
+          g.add(bulbBack);
+        });
+
+        g.position.set(x, 0, z);
+        g.rotation.y = facingRotY;
+        scene.add(g);
+      }
+      createTrafficLight(-3.2, 19.2, 0);
+      createTrafficLight(3.2, 2.8, Math.PI);
+
+      // Under-viaduct plaza & parking
+      const plaza = new THREE.Mesh(
+        new THREE.BoxGeometry(115, 0.14, 9.6),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 })
+      );
+      plaza.position.set(0, 0.05, -2.5);
+      plaza.receiveShadow = true;
+      scene.add(plaza);
+
+      // Trees & Streetlamps
+      function createTree(x, z, scale = 1) {
+        const g = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18 * scale, 0.28 * scale, 2.2 * scale, 7),
+          new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.95 })
+        );
+        trunk.position.y = 1.1 * scale;
+        trunk.castShadow = true;
+        g.add(trunk);
+        const crown1 = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(1.35 * scale, 1),
+          new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 })
+        );
+        crown1.position.y = 2.9 * scale;
+        crown1.castShadow = true;
+        g.add(crown1);
+        g.position.set(x, 0, z);
+        scene.add(g);
+      }
+      [-34, -22, -10, 10, 22, 34].forEach(x => {
+        createTree(x, 21.5, 1.05);
+        createTree(x + 4, -10.5, 1.15);
+      });
+
+      function createStreetLamp(x, z) {
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.12, 5.4, 8),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35 })
+        );
+        pole.position.y = 2.7;
+        pole.castShadow = true;
+        g.add(pole);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 1.4), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7 }));
+        arm.position.set(0, 5.35, z > 11 ? -0.6 : 0.6);
+        g.add(arm);
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.1 });
+        nightEmissives.push({ mat: bulbMat, day: 0.08, night: 2.5 });
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.55), bulbMat);
+        bulb.position.set(0, 5.25, z > 11 ? -1.15 : 1.15);
+        g.add(bulb);
+        g.position.set(x, 0, z);
+        scene.add(g);
+      }
+      for (let x = -30; x <= 30; x += 12) {
+        if (Math.abs(x) < 5) continue;
+        createStreetLamp(x, 19.6);
+        createStreetLamp(x, 2.6);
+      }
+
+      // =========================================================================
+      // 1. TASHKENT ELEVATED CIRCLE LINE METRO VIADUCT & STATION
+      // =========================================================================
+      const stationGroup = new THREE.Group();
+      stationGroup.position.set(0, 0, -2.5);
+      scene.add(stationGroup);
+
+      const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
+      const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.32 });
+      const silverSteelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.3 });
+      const glassCanopyMat = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.42, roughness: 0.15, metalness: 0.25, side: THREE.DoubleSide
+      });
+
+      const deckHeight = 5.6;
+      const viaductDeck = new THREE.Mesh(new THREE.BoxGeometry(136, 0.85, 7.2), concreteMat);
+      viaductDeck.position.set(0, deckHeight, 0);
+      viaductDeck.castShadow = true;
+      viaductDeck.receiveShadow = true;
+      stationGroup.add(viaductDeck);
+
+      [-3.55, 3.55].forEach(zPos => {
+        const parapet = new THREE.Mesh(new THREE.BoxGeometry(136, 0.9, 0.22), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }));
+        parapet.position.set(0, deckHeight + 0.65, zPos);
+        stationGroup.add(parapet);
+
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.1 });
+        nightEmissives.push({ mat: trimMat, day: 0.1, night: 1.25 });
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(136, 0.14, 0.26), trimMat);
+        trim.position.set(0, deckHeight + 0.12, zPos);
+        stationGroup.add(trim);
+      });
+
+      for (let x = -56; x <= 56; x += 11.2) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, deckHeight - 0.4, 1.5), concreteMat);
+        col.position.set(x, (deckHeight - 0.4) / 2, 0);
+        col.castShadow = true;
+        stationGroup.add(col);
+        const rigel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.75, 6.8), concreteMat);
+        rigel.position.set(x, deckHeight - 0.55, 0);
+        rigel.castShadow = true;
+        stationGroup.add(rigel);
+      }
+
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.25 });
+      [-1.75, 1.75].forEach(trackZ => {
+        [-0.62, 0.62].forEach(rOff => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(136, 0.12, 0.08), railMat);
+          rail.position.set(0, deckHeight + 0.48, trackZ + rOff);
+          stationGroup.add(rail);
+        });
+      });
+
+      const marbleTex = makeMarbleTexture();
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(36, 0.65, 3.4), new THREE.MeshStandardMaterial({ map: marbleTex, roughness: 0.35 }));
+      platform.position.set(0, deckHeight + 0.72, 0);
+      platform.receiveShadow = true;
+      stationGroup.add(platform);
+
+      const stationLen = 36;
+      const canopyRadius = 5.4;
+      for (let x = -stationLen / 2; x <= stationLen / 2; x += 3.6) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(canopyRadius, 0.14, 8, 28, Math.PI), silverSteelMat);
+        arch.rotation.y = Math.PI / 2;
+        arch.position.set(x, deckHeight + 1.05, 0);
+        stationGroup.add(arch);
+      }
+
+      const glassRoof = new THREE.Mesh(
+        new THREE.CylinderGeometry(canopyRadius - 0.08, canopyRadius - 0.08, stationLen, 24, 1, true, 0, Math.PI),
+        glassCanopyMat
+      );
+      glassRoof.rotation.z = Math.PI / 2;
+      glassRoof.rotation.x = -Math.PI / 2;
+      glassRoof.position.set(0, deckHeight + 1.05, 0);
+      stationGroup.add(glassRoof);
+
+      const crownRoof = new THREE.Mesh(
+        new THREE.CylinderGeometry(canopyRadius + 0.05, canopyRadius + 0.05, stationLen + 0.6, 16, 1, true, Math.PI * 0.3, Math.PI * 0.4),
+        new THREE.MeshStandardMaterial({ color: 0x0f294a, metalness: 0.65, roughness: 0.28, side: THREE.DoubleSide })
+      );
+      crownRoof.rotation.z = Math.PI / 2;
+      crownRoof.rotation.x = -Math.PI / 2;
+      crownRoof.position.set(0, deckHeight + 1.05, 0);
+      stationGroup.add(crownRoof);
+
+      const platformLedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbae6fd, emissiveIntensity: 0.45 });
+      nightEmissives.push({ mat: platformLedMat, day: 0.4, night: 2.6 });
+      const platformLed = new THREE.Mesh(new THREE.BoxGeometry(stationLen - 2, 0.12, 0.45), platformLedMat);
+      platformLed.position.set(0, deckHeight + 5.75, 0);
+      stationGroup.add(platformLed);
+
+      const stationLight = new THREE.PointLight(0x7dd3fc, 0.4, 30);
+      stationLight.position.set(0, deckHeight + 4.8, 0);
+      stationGroup.add(stationLight);
+      nightPointLights.push({ light: stationLight, day: 0.3, night: 2.4 });
+
+      const stationSignTex = makeSignTexture('TEXNOPARK · 01:40', '#020617', '#38bdf8', '#0ea5e9');
+      const stationSignMat = new THREE.MeshStandardMaterial({ map: stationSignTex, emissive: 0x0ea5e9, emissiveIntensity: 0.35 });
+      nightEmissives.push({ mat: stationSignMat, day: 0.35, night: 1.3 });
+      [-8, 8].forEach(xPos => {
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.72, 0.16), stationSignMat);
+        sign.position.set(xPos, deckHeight + 4.2, 0);
+        stationGroup.add(sign);
+      });
+
+      const vestibule = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.4, 4.6), new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.25 }));
+      vestibule.position.set(0, 1.7, 2.8);
+      vestibule.castShadow = true;
+      stationGroup.add(vestibule);
+
+      const mTex = makeMetroMTexture();
+      const mMat = new THREE.MeshStandardMaterial({ map: mTex, emissive: 0x00e5ff, emissiveIntensity: 0.45 });
+      nightEmissives.push({ mat: mMat, day: 0.4, night: 1.8 });
+      const mSign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.28), mMat);
+      mSign.position.set(0, 4.25, 5.05);
+      stationGroup.add(mSign);
+
+      // =========================================================================
+      // 2. 4-CAR 81-765.5 "MOSKVA" METRO TRAIN
+      // =========================================================================
+      const trainGroup = new THREE.Group();
+      trainGroup.position.set(-28, deckHeight + 0.55, 1.75);
+      stationGroup.add(trainGroup);
+
+      const trainWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.25, roughness: 0.28 });
+      const trainCyanMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.35, roughness: 0.3 });
+      const trainBlackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.4, roughness: 0.2 });
+      const trainWinMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0xfef08a, emissiveIntensity: 0.15, roughness: 0.1 });
+      nightEmissives.push({ mat: trainWinMat, day: 0.1, night: 1.25 });
+      const doorLedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.8 });
+
+      function buildMetroCar(isHead, isFront, offsetX) {
+        const car = new THREE.Group();
+        const len = isHead ? 7.6 : 7.2, w = 1.95, h = 2.45;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), trainWhiteMat);
+        body.position.y = h / 2 + 0.35;
+        body.castShadow = true;
+        car.add(body);
+
+        const skirt = new THREE.Mesh(new THREE.BoxGeometry(len - 0.2, 0.38, w - 0.12), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+        skirt.position.y = 0.22;
+        car.add(skirt);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(len - 0.1, 0.26, w - 0.18), trainCyanMat);
+        roof.position.y = h + 0.42;
+        car.add(roof);
+
+        [-w / 2 - 0.01, w / 2 + 0.01].forEach(zSide => {
+          const sCyan = new THREE.Mesh(new THREE.BoxGeometry(len - 0.3, 0.14, 0.02), new THREE.MeshBasicMaterial({ color: 0x00b4d8 }));
+          sCyan.position.set(0, 1.05, zSide); car.add(sCyan);
+          const sRed = new THREE.Mesh(new THREE.BoxGeometry(len - 0.3, 0.06, 0.02), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+          sRed.position.set(0, 0.94, zSide); car.add(sRed);
+          const sGreen = new THREE.Mesh(new THREE.BoxGeometry(len - 0.3, 0.14, 0.02), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+          sGreen.position.set(0, 0.82, zSide); car.add(sGreen);
+
+          for (let d = -2.4; d <= 2.41; d += 1.6) {
+            const door = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.55, 0.03), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+            door.position.set(d, 1.45, zSide); car.add(door);
+            const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.72, 0.04), trainWinMat);
+            dWin.position.set(d, 1.78, zSide); car.add(dWin);
+            const dLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.45, 0.05), doorLedMat);
+            dLed.position.set(d + 0.45, 1.45, zSide); car.add(dLed);
+          }
+        });
+
+        if (isHead) {
+          const dir = isFront ? 1 : -1;
+          const noseX = dir * (len / 2 + 0.05);
+          const mask = new THREE.Mesh(new THREE.BoxGeometry(0.28, h - 0.12, w - 0.08), trainBlackMat);
+          mask.position.set(noseX, h / 2 + 0.35, 0); car.add(mask);
+          const destTex = makeSignTexture('TEXNOPARK · 086', '#020617', '#fbbf24', null);
+          const dest = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 1.25), new THREE.MeshBasicMaterial({ map: destTex }));
+          dest.position.set(noseX + dir * 0.15, h - 0.02, 0); car.add(dest);
+
+          const hlColor = isFront ? 0xf8fafc : 0xef4444;
+          const hlMat = new THREE.MeshStandardMaterial({ color: hlColor, emissive: hlColor, emissiveIntensity: 1.8 });
+          [-0.76, 0.76].forEach(zOff => {
+            for (let k = 0; k < 5; k++) {
+              const dot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.11), hlMat);
+              dot.position.set(noseX + dir * 0.14, 0.92 + k * 0.16, zOff); car.add(dot);
+            }
+          });
+        }
+        car.position.x = offsetX;
+        return car;
+      }
+
+      [-11.5, -3.85, 3.85, 11.5].forEach((ox, i) => trainGroup.add(buildMetroCar(i === 0 || i === 3, i === 3, ox)));
+      [-7.68, 0, 7.68].forEach(gx => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.25, 1.72), trainBlackMat);
+        b.position.set(gx, 1.52, 0); trainGroup.add(b);
+      });
+
+      // =========================================================================
+      // 3. STREET VEHICLES WITH BRAKE LIGHTS & TURN SIGNALS (YHQ TRAFFIC AI)
+      // =========================================================================
+      function addWheels(parent, positions, radius, width) {
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+        const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 });
+        positions.forEach(([x, z]) => {
+          const wg = new THREE.Group();
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 16), tireMat);
+          tire.rotation.x = Math.PI / 2;
+          tire.castShadow = true;
+          wg.add(tire);
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.02, 12), rimMat);
+          rim.rotation.x = Math.PI / 2;
+          wg.add(rim);
+          wg.position.set(x, radius, z);
+          parent.add(wg);
+        });
+      }
+
+      function addCarLights(parent, frontX, rearX, y, zSpan, isHalo = false) {
+        const fMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 0.4 });
+        const rMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, emissive: 0xef4444, emissiveIntensity: 0.35 });
+        const turnLeftMat = new THREE.MeshStandardMaterial({ color: 0x78350f, emissive: 0xf59e0b, emissiveIntensity: 0 });
+        const turnRightMat = new THREE.MeshStandardMaterial({ color: 0x78350f, emissive: 0xf59e0b, emissiveIntensity: 0 });
+
+        nightEmissives.push({ mat: fMat, day: 0.35, night: 2.6 });
+
+        [-zSpan, zSpan].forEach((z, idx) => {
+          const fLight = isHalo
+            ? new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 8, 16), fMat)
+            : new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.30), fMat);
+          if (isHalo) fLight.rotation.y = Math.PI / 2;
+          fLight.position.set(frontX, y, z);
+          parent.add(fLight);
+
+          const rLight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.34), rMat);
+          rLight.position.set(rearX, y, z);
+          parent.add(rLight);
+
+          // Turn signal indicators (front & rear corners)
+          const tMat = idx === 0 ? turnLeftMat : turnRightMat;
+          const tFront = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.12), tMat);
+          tFront.position.set(frontX, y - 0.14, z);
+          parent.add(tFront);
+          const tRear = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.12), tMat);
+          tRear.position.set(rearX, y - 0.14, z);
+          parent.add(tRear);
+        });
+        return { brakeMat: rMat, turnLeftMat, turnRightMat };
+      }
+
+      // 3A. YUTONG ZK6126BEVG
+      const yutong = new THREE.Group();
+      let yutongLights;
+      {
+        const L = 9.2, W = 2.05, H = 2.55;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(L, H * 0.56, W), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.55, roughness: 0.32 }));
+        body.position.y = 0.45 + (H * 0.56) / 2; body.castShadow = true; yutong.add(body);
+        const winBand = new THREE.Mesh(new THREE.BoxGeometry(L + 0.02, H * 0.34, W + 0.02), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0xfef3c7, emissiveIntensity: 0.08, roughness: 0.1 }));
+        nightEmissives.push({ mat: winBand.material, day: 0.06, night: 0.7 });
+        winBand.position.y = 0.45 + H * 0.56 + (H * 0.34) / 2 - 0.05; yutong.add(winBand);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(L - 0.1, 0.32, W - 0.06), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
+        roof.position.y = 0.45 + H + 0.05; yutong.add(roof);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(L + 0.05, 0.24, W + 0.05), new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35 }));
+        stripe.position.y = 1.18; yutong.add(stripe);
+        const busLedTex = makeSignTexture('51 · YUNUSOBOD', '#09090b', '#f59e0b', null);
+        const busLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 1.35), new THREE.MeshBasicMaterial({ map: busLedTex }));
+        busLed.position.set(L / 2 + 0.04, 2.55, 0); yutong.add(busLed);
+        addWheels(yutong, [[-2.7, -W / 2], [-2.7, W / 2], [2.7, -W / 2], [2.7, W / 2]], 0.46, 0.28);
+        yutongLights = addCarLights(yutong, L / 2 + 0.02, -L / 2 - 0.02, 0.85, 0.72);
+      }
+      scene.add(yutong);
+
+      // 3B. GELIK G63
+      const gelik = new THREE.Group();
+      let gelikLights;
+      {
+        const blackBody = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.65, roughness: 0.25 });
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
+        const lower = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.82, 1.62), blackBody);
+        lower.position.y = 0.78; lower.castShadow = true; gelik.add(lower);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.78, 1.54), blackBody);
+        cabin.position.set(-0.45, 1.54, 0); cabin.castShadow = true; gelik.add(cabin);
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.56, 1.58), new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.08, metalness: 0.8 }));
+        glass.position.set(-0.45, 1.54, 0); gelik.add(glass);
+        const grille = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.85), chromeMat);
+        grille.position.set(1.9, 0.86, 0); gelik.add(grille);
+        [-0.65, 0.65].forEach(z => {
+          const pod = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.5 }));
+          pod.position.set(1.55, 1.24, z); gelik.add(pod);
+        });
+        const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.24, 18), blackBody);
+        spare.rotation.z = Math.PI / 2; spare.position.set(-1.98, 1.05, 0); gelik.add(spare);
+        addWheels(gelik, [[-1.18, -0.82], [-1.18, 0.82], [1.18, -0.82], [1.18, 0.82]], 0.40, 0.26);
+        gelikLights = addCarLights(gelik, 1.92, -1.92, 0.86, 0.60, true);
+      }
+      scene.add(gelik);
+
+      // 3C. MALIBU XL
+      const malibu = new THREE.Group();
+      let malibuLights;
+      {
+        const paint = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.22 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.58, 1.54), paint);
+        base.position.y = 0.58; base.castShadow = true; malibu.add(base);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.48, 1.38), paint);
+        roof.position.set(-0.22, 1.06, 0); roof.castShadow = true; malibu.add(roof);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.36, 1.41), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.1, metalness: 0.75 }));
+        win.position.set(-0.22, 1.06, 0); malibu.add(win);
+        const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.22), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8 }));
+        bowtie.position.set(1.98, 0.66, 0); malibu.add(bowtie);
+        addWheels(malibu, [[-1.22, -0.76], [-1.22, 0.76], [1.22, -0.76], [1.22, 0.76]], 0.33, 0.22);
+        malibuLights = addCarLights(malibu, 1.98, -1.98, 0.66, 0.54);
+      }
+      scene.add(malibu);
+
+      // 3D. COBALT
+      const cobalt = new THREE.Group();
+      let cobaltLights;
+      {
+        const whitePaint = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.25, roughness: 0.28 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.58, 0.60, 1.44), whitePaint);
+        base.position.y = 0.58; base.castShadow = true; cobalt.add(base);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.54, 1.32), whitePaint);
+        cabin.position.set(-0.12, 1.12, 0); cabin.castShadow = true; cobalt.add(cabin);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.40, 1.35), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.12, metalness: 0.6 }));
+        win.position.set(-0.12, 1.12, 0); cobalt.add(win);
+        addWheels(cobalt, [[-1.08, -0.71], [-1.08, 0.71], [1.08, -0.71], [1.08, 0.71]], 0.30, 0.20);
+        cobaltLights = addCarLights(cobalt, 1.80, -1.80, 0.66, 0.50);
+      }
+      scene.add(cobalt);
+
+      // 3E. DAMAS
+      const damas = new THREE.Group();
+      let damasLights;
+      {
+        const whiteVan = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.78, 1.34, 1.18), whiteVan);
+        body.position.y = 0.96; body.castShadow = true; damas.add(body);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.48, 1.21), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.12, metalness: 0.6 }));
+        win.position.set(0.06, 1.28, 0); damas.add(win);
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 1.22), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
+        bumper.position.set(1.40, 0.42, 0); damas.add(bumper);
+        addWheels(damas, [[-0.82, -0.58], [-0.82, 0.58], [0.85, -0.58], [0.85, 0.58]], 0.25, 0.16);
+        damasLights = addCarLights(damas, 1.40, -1.40, 0.68, 0.40);
+      }
+      scene.add(damas);
+
+      // 3F. OFFICIAL TASHKENT TAXI
+      const taxi = new THREE.Group();
+      let taxiLights;
+      {
+        const ivoryPaint = new THREE.MeshStandardMaterial({ color: 0xf5f2e6, metalness: 0.22, roughness: 0.3 });
+        const doorTex = makeTaxiDoorTexture();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.58, 0.60, 1.44), [
+          ivoryPaint, ivoryPaint, ivoryPaint, ivoryPaint,
+          new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.35 }),
+          new THREE.MeshStandardMaterial({ map: doorTex, roughness: 0.35 })
+        ]);
+        base.position.y = 0.58; base.castShadow = true; taxi.add(base);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.54, 1.32), ivoryPaint);
+        cabin.position.set(-0.12, 1.12, 0); cabin.castShadow = true; taxi.add(cabin);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.40, 1.35), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.12, metalness: 0.6 }));
+        win.position.set(-0.12, 1.12, 0); taxi.add(win);
+        const lanternMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.75 });
+        nightEmissives.push({ mat: lanternMat, day: 0.7, night: 2.8 });
+        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.68), lanternMat);
+        lantern.position.set(-0.08, 1.48, 0); taxi.add(lantern);
+        addWheels(taxi, [[-1.08, -0.71], [-1.08, 0.71], [1.08, -0.71], [1.08, 0.71]], 0.30, 0.20);
+        taxiLights = addCarLights(taxi, 1.80, -1.80, 0.66, 0.50);
+      }
+      scene.add(taxi);
+
+      // =========================================================================
+      // YHQ TRAFFIC AI (ZERO COLLISIONS, SAFE DISTANCE, BRAKE LIGHTS, OVERTAKING)
+      // =========================================================================
+      // Westbound (-1): outer bus lane z=5.5, inner passing lane z=9.0
+      // Eastbound (+1): inner passing lane z=13.0, outer lane z=16.5
+      const roadVehicles = [
+        { id: 'yutong', mesh: yutong, lights: yutongLights, dir: -1, length: 9.2, maxSpeed: 3.4, speed: 3.4, lane: 0, targetZ: 5.5, x: 18, canOvertake: false },
+        { id: 'cobalt', mesh: cobalt, lights: cobaltLights, dir: -1, length: 3.6, maxSpeed: 5.8, speed: 5.8, lane: 0, targetZ: 5.5, x: 34, canOvertake: true },
+        { id: 'taxi',   mesh: taxi,   lights: taxiLights,   dir: -1, length: 3.6, maxSpeed: 6.4, speed: 6.4, lane: 1, targetZ: 9.0, x: -12, canOvertake: true },
+
+        { id: 'damas',  mesh: damas,  lights: damasLights,  dir: 1,  length: 2.8, maxSpeed: 3.6, speed: 3.6, lane: 0, targetZ: 16.5, x: -16, canOvertake: false },
+        { id: 'malibu', mesh: malibu, lights: malibuLights, dir: 1,  length: 4.0, maxSpeed: 6.5, speed: 6.5, lane: 0, targetZ: 16.5, x: -34, canOvertake: true },
+        { id: 'gelik',  mesh: gelik,  lights: gelikLights,  dir: 1,  length: 4.0, maxSpeed: 6.0, speed: 6.0, lane: 1, targetZ: 13.0, x: 14, canOvertake: true }
+      ];
+
+      roadVehicles.forEach(v => {
+        v.mesh.position.set(v.x, 0, v.targetZ);
+        v.mesh.rotation.y = v.dir === 1 ? 0 : Math.PI;
+        v.braking = false;
+        v.turning = 0; // -1 left, +1 right
+      });
+
+      function laneToZ(dir, lane) {
+        if (dir === -1) return lane === 0 ? 5.5 : 9.0;
+        return lane === 0 ? 16.5 : 13.0;
+      }
+
+      // Compute forward gap from vehicle a's front bumper to vehicle b's rear bumper on a wraparound road [-56, 56]
+      const ROAD_MIN = -56, ROAD_MAX = 56, ROAD_SPAN = 112;
+      function forwardGap(a, b) {
+        let dx = (b.x - a.x) * a.dir;
+        if (dx < 0) dx += ROAD_SPAN;
+        return dx - (a.length * 0.5 + b.length * 0.5);
+      }
+
+      function isLaneClear(v, targetLane) {
+        const tz = laneToZ(v.dir, targetLane);
+        for (const other of roadVehicles) {
+          if (other === v || other.dir !== v.dir) continue;
+          const sameTarget = Math.abs(other.targetZ - tz) < 1.5 || Math.abs(other.mesh.position.z - tz) < 1.8;
+          if (!sameTarget) continue;
+          const fGap = forwardGap(v, other);
+          const bGap = forwardGap(other, v);
+          if (fGap < 7.0 || bGap < 6.5) return false;
+        }
+        return true;
+      }
+
+      // Traffic light cycle: 11s Green -> 2.5s Yellow -> 6.5s Red
+      let lightTimer = 0;
+      let lightState = 'green';
+
+      function updateTrafficLight(dt) {
+        lightTimer = (lightTimer + dt) % 20;
+        if (lightTimer < 11.0) lightState = 'green';
+        else if (lightTimer < 13.5) lightState = 'yellow';
+        else lightState = 'red';
+
+        trafficLights.red.forEach(m => m.emissiveIntensity = lightState === 'red' ? 2.6 : 0.0);
+        trafficLights.yellow.forEach(m => m.emissiveIntensity = lightState === 'yellow' ? 2.4 : 0.0);
+        trafficLights.green.forEach(m => m.emissiveIntensity = lightState === 'green' ? 2.4 : 0.0);
+      }
+
+      function updateTrafficAI(dt, nowMs) {
+        const blinkOn = Math.floor(nowMs / 260) % 2 === 0;
+
+        for (const v of roadVehicles) {
+          let desiredSpeed = v.maxSpeed;
+          let braking = false;
+
+          // 1. Check Svetofor stop line (X = -3.8 for +1, X = +3.8 for -1)
+          const stopX = v.dir === 1 ? -4.2 : 4.2;
+          const distToStop = (stopX - v.x) * v.dir - v.length * 0.5;
+          if ((lightState === 'red' || lightState === 'yellow') && distToStop > 0.2 && distToStop < 14.0) {
+            const stopSpeed = Math.max(0, (distToStop - 0.6) * 0.65);
+            if (stopSpeed < desiredSpeed) {
+              desiredSpeed = stopSpeed;
+              braking = true;
+            }
+          }
+
+          // 2. Check closest vehicle ahead in same/overlapping Z corridor
+          let minGap = 999;
+          let blocker = null;
+          for (const other of roadVehicles) {
+            if (other === v || other.dir !== v.dir) continue;
+            const zOverlap = Math.abs(other.mesh.position.z - v.mesh.position.z) < 2.2 ||
+                             Math.abs(other.targetZ - v.targetZ) < 1.5;
+            if (!zOverlap) continue;
+            const gap = forwardGap(v, other);
+            if (gap > -0.5 && gap < minGap) {
+              minGap = gap;
+              blocker = other;
+            }
+          }
+
+          // 3. Polite overtaking if blocked by slower vehicle and passing lane is free
+          if (blocker && minGap < 8.5) {
+            if (v.canOvertake && v.lane === 0 && blocker.speed < v.maxSpeed * 0.82 && isLaneClear(v, 1) && distToStop > 10) {
+              v.lane = 1;
+              v.targetZ = laneToZ(v.dir, 1);
+            } else {
+              // Maintain strict safe distance (zero clipping!)
+              const safeGap = 2.6;
+              if (minGap <= safeGap) {
+                desiredSpeed = 0;
+                braking = true;
+              } else {
+                const factor = (minGap - safeGap) / (8.5 - safeGap);
+                const matchSpeed = blocker.speed * 0.9 + (v.maxSpeed - blocker.speed) * factor * 0.5;
+                if (matchSpeed < desiredSpeed) {
+                  desiredSpeed = Math.max(0, matchSpeed);
+                  braking = true;
+                }
+              }
+            }
+          } else if (v.canOvertake && v.lane === 1 && isLaneClear(v, 0)) {
+            // Politely return to right lane after passing (YHQ rule!)
+            v.lane = 0;
+            v.targetZ = laneToZ(v.dir, 0);
+          }
+
+          // Smooth acceleration / braking
+          const accel = desiredSpeed < v.speed ? 9.5 : 3.2;
+          v.speed += (desiredSpeed - v.speed) * Math.min(1, dt * accel);
+          if (v.speed < 0.05 && desiredSpeed === 0) v.speed = 0;
+
+          // Move X & wrap cleanly only if destination spawn is clear
+          v.x += v.dir * v.speed * dt;
+          if (v.dir === 1 && v.x > ROAD_MAX) v.x = ROAD_MIN;
+          if (v.dir === -1 && v.x < ROAD_MIN) v.x = ROAD_MAX;
+
+          // Smooth lane change Z & subtle steering yaw
+          const dz = v.targetZ - v.mesh.position.z;
+          const steerStep = Math.sign(dz) * Math.min(Math.abs(dz), dt * 2.8);
+          v.mesh.position.z += steerStep;
+          v.mesh.position.x = v.x;
+
+          const baseYaw = v.dir === 1 ? 0 : Math.PI;
+          const yawOffset = Math.abs(dz) > 0.08 ? -Math.sign(dz) * v.dir * 0.12 : 0;
+          v.mesh.rotation.y += (baseYaw + yawOffset - v.mesh.rotation.y) * 0.15;
+
+          // Brake lights & Turn signal indicators
+          v.lights.brakeMat.emissiveIntensity = (braking || v.speed < 0.25) ? 2.8 : 0.45;
+          const changingLeft = dz * v.dir < -0.12;
+          const changingRight = dz * v.dir > 0.12;
+          v.lights.turnLeftMat.emissiveIntensity = (changingLeft && blinkOn) ? 2.8 : 0;
+          v.lights.turnRightMat.emissiveIntensity = (changingRight && blinkOn) ? 2.8 : 0;
+        }
+      }
+
+      // =========================================================================
+      // SMOOTH CONTINUOUS DAY -> SUNSET -> NIGHT -> DAWN LIGHTING INTERPOLATION
+      // =========================================================================
+      const cNoonSky = new THREE.Color(0x7dd3fc);
+      const cSunsetSky = new THREE.Color(0xfb923c);
+      const cNightSky = new THREE.Color(0x050914);
+      const cDawnSky = new THREE.Color(0x818cf8);
+
+      const cSunNoon = new THREE.Color(0xfffbeb);
+      const cSunWarm = new THREE.Color(0xfdba74);
+      const cSunMoon = new THREE.Color(0x93c5fd);
+
+      const tmpSky = new THREE.Color();
+      const tmpSun = new THREE.Color();
+
+      function updateSmoothDayNight(dt) {
+        if (appState.timeMode === 'auto') {
+          // Ultra-smooth slow 48-second full day/night cycle
+          appState.cyclePhase = (appState.cyclePhase + dt / 48) % 1;
+        } else {
+          const target = appState.timeMode === 'day' ? 0.05 : 0.50;
+          let diff = target - appState.cyclePhase;
+          if (diff > 0.5) diff -= 1;
+          if (diff < -0.5) diff += 1;
+          appState.cyclePhase = (appState.cyclePhase + diff * Math.min(1, dt * 1.8) + 1) % 1;
+        }
+
+        const p = appState.cyclePhase; // 0=noon, 0.25=sunset, 0.5=midnight, 0.75=dawn
+        // Smooth nightness factor [0 = bright day, 1 = deep night]
+        const nightFactor = (1 - Math.cos(p * Math.PI * 2)) * 0.5;
+        const sunsetFactor = Math.max(0, Math.sin(p * Math.PI * 2));
+        const dawnFactor = Math.max(0, -Math.sin(p * Math.PI * 2));
+
+        // Sky & Fog color blend
+        if (p < 0.25) {
+          tmpSky.copy(cNoonSky).lerp(cSunsetSky, p / 0.25);
+        } else if (p < 0.5) {
+          tmpSky.copy(cSunsetSky).lerp(cNightSky, (p - 0.25) / 0.25);
+        } else if (p < 0.75) {
+          tmpSky.copy(cNightSky).lerp(cDawnSky, (p - 0.5) / 0.25);
+        } else {
+          tmpSky.copy(cDawnSky).lerp(cNoonSky, (p - 0.75) / 0.25);
+        }
+
+        scene.background = tmpSky.clone();
+        if (!scene.fog) scene.fog = new THREE.FogExp2(tmpSky.getHex(), 0.008);
+        scene.fog.color.copy(tmpSky);
+        scene.fog.density = 0.0068 + nightFactor * 0.0052;
+
+        // Sun / Moon arc position & color
+        const sunAngle = p * Math.PI * 2;
+        sunLight.position.set(
+          Math.sin(sunAngle) * 45,
+          Math.max(8, Math.cos(sunAngle) * 42),
+          22
+        );
+        tmpSun.copy(cSunNoon).lerp(cSunWarm, sunsetFactor * 0.85).lerp(cSunMoon, nightFactor);
+        sunLight.color.copy(tmpSun);
+        sunLight.intensity = 1.38 * (1 - nightFactor * 0.82);
+
+        hemiLight.intensity = 0.88 * (1 - nightFactor * 0.72);
+        hemiLight.color.copy(tmpSky);
+
+        // Smoothly fade all streetlamps, metro LEDs, and headlights
+        const glowMix = Math.pow(nightFactor, 1.35);
+        for (const item of nightEmissives) {
+          item.mat.emissiveIntensity = item.day + (item.night - item.day) * glowMix;
+        }
+        for (const item of nightPointLights) {
+          item.light.intensity = item.day + (item.night - item.day) * glowMix;
+        }
+
+        // Clock & Svetofor status readout
+        const hours = Math.floor(((p + 0.5) % 1) * 24);
+        const mins = Math.floor((((p + 0.5) % 1) * 24 - hours) * 60);
+        const hh = String(hours).padStart(2, '0');
+        const mm = String(mins).padStart(2, '0');
+        const icon = nightFactor > 0.65 ? '🌙' : (sunsetFactor > 0.55 || dawnFactor > 0.55 ? '🌅' : '☀️');
+        const svLabel = lightState === 'green' ? '🟢 Yashil' : (lightState === 'yellow' ? '🟡 Sariq' : '🔴 Qizil');
+        document.getElementById('clockStatus').textContent = `${icon} ${hh}:${mm} · Svetofor: ${svLabel}`;
+      }
+
+      // =========================================================================
+      // BRANDED SCREENSHOT & SHARE SHEET MODAL
+      // =========================================================================
+      const shareModal = document.getElementById('shareModal');
+      const sharePreviewImg = document.getElementById('sharePreviewImg');
+      let latestShotDataUrl = '';
+      let latestShotBlob = null;
+
+      function captureAndOpenShare() {
+        renderer.render(scene, camera);
+        const srcCanvas = renderer.domElement;
+
+        // Compose crisp branded CityX card
+        const out = document.createElement('canvas');
+        const w = Math.min(1200, srcCanvas.width);
+        const h = Math.round((srcCanvas.height / srcCanvas.width) * w);
+        out.width = w;
+        out.height = h;
+        const ctx = out.getContext('2d');
+        ctx.drawImage(srcCanvas, 0, 0, w, h);
+
+        // Bottom subtle gradient & CityX watermark badge
+        const grad = ctx.createLinearGradient(0, h - 110, 0, h);
+        grad.addColorStop(0, 'rgba(5,9,20,0)');
+        grad.addColorStop(1, 'rgba(5,9,20,0.88)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, h - 110, w, 110);
+
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = `800 ${Math.round(w * 0.036)}px "Space Grotesk", Inter, sans-serif`;
+        ctx.fillText('CityX', 28, h - 42);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = `600 ${Math.round(w * 0.018)}px Inter, sans-serif`;
+        const title = document.getElementById('specTitle').textContent;
+        ctx.fillText(title + ' · @cityx.uz', 28, h - 18);
+
+        latestShotDataUrl = out.toDataURL('image/png');
+        sharePreviewImg.src = latestShotDataUrl;
+        out.toBlob(b => { latestShotBlob = b; }, 'image/png');
+
+        shareModal.classList.remove('hidden');
+        shareModal.classList.add('flex');
+      }
+
+      document.getElementById('shareShotBtn').addEventListener('click', captureAndOpenShare);
+      document.getElementById('closeShareModalBtn').addEventListener('click', () => {
+        shareModal.classList.add('hidden');
+        shareModal.classList.remove('flex');
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.key === 'PrintScreen') captureAndOpenShare();
+      });
+
+      document.getElementById('downloadShotBtn').addEventListener('click', () => {
+        if (!latestShotDataUrl) return;
+        const a = document.createElement('a');
+        a.href = latestShotDataUrl;
+        a.download = `cityx_${appState.activeFocus}_3d.png`;
+        a.click();
+        showToast('Rasm yuklab olindi!');
+      });
+
+      document.getElementById('nativeShareBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.share && latestShotBlob) {
+            const file = new File([latestShotBlob], `cityx_${appState.activeFocus}.png`, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                title: 'CityX 3D — Toshkent',
+                text: 'CityX 3D virtual shahri! @cityx.uz',
+                files: [file]
+              });
+              showToast('Ulashildi!');
+              return;
+            }
+          }
+          // Fallback: trigger download + helpful toast
+          const a = document.createElement('a');
+          a.href = latestShotDataUrl;
+          a.download = `cityx_${appState.activeFocus}_3d.png`;
+          a.click();
+          showToast('Rasm yuklab olindi — Instagram/Telegram’ga joylang!');
+        } catch (err) {
+          showToast('Ulashish bekor qilindi');
+        }
+      });
+
+      document.getElementById('copyShotBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && window.ClipboardItem && latestShotBlob) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': latestShotBlob })]);
+            showToast('Rasm buferga nusxalandi!');
+            return;
+          }
+        } catch (e) {}
+        const ta = document.createElement('textarea');
+        ta.value = 'CityX 3D Toshkent — @cityx.uz';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('CityX matni nusxalandi!');
+      });
+
+      document.getElementById('tgShareBtn').addEventListener('click', () => {
+        const text = encodeURIComponent('CityX 3D — Toshkent virtual shahri! 🚇🏙️ @cityx.uz');
+        window.open(`https://t.me/share/url?url=${encodeURIComponent('https://t.me/cityx_bot')}&text=${text}`, '_blank', 'noopener');
+      });
+
+      // Focus Presets
+      const SPECS = {
+        all: {
+          title: 'To‘liq 1-Modul Sahna (YHQ + Svetofor + Metro)',
+          tag: 'TO‘QNASHUVSIZ AI',
+          desc: '4 qatorli yo‘l, svetofor, xavfsiz oraliq masofa, burilish chirog‘i bilan quvib o‘tish va silliq kun-tun almashinuvi.',
+          dims: 'Estakada: 6.0m · Poyezd: 78.5m',
+          theta: 0.68, phi: 1.06, radius: 36, target: new THREE.Vector3(0, 3.2, 4), follow: null
+        },
+        station: {
+          title: 'Toshkent Yerusti Halqa Yo‘li Metro Bekati',
+          tag: 'HALQA YO‘LI · 6M ESTAKADA',
+          desc: 'Monolit beton ustunlar, egri po‘lat fermali shisha-metall soyabon, marmar perron va yoritilgan «M» belgisi.',
+          dims: 'Estakada: 6.0m · 5 vagonli perron',
+          theta: 0.55, phi: 1.12, radius: 22, target: new THREE.Vector3(0, 6.8, -2.5), follow: null
+        },
+        train: {
+          title: '81-765.5 / 766.5 «Moskva» Metro Poyezdi',
+          tag: '4 VAGON · GARMOSHKA',
+          desc: 'Oq-havorang korpus, bayroq chiziqlari, 5 qismli egri LED faralar va bekatda yashil yonuvchi eshik indikatorlari.',
+          dims: '78.52 × 2.69 × 3.68 m',
+          theta: 0.65, phi: 1.18, radius: 16, target: new THREE.Vector3(0, 7.2, -0.75), follow: trainGroup
+        },
+        yutong: {
+          title: 'Yutong ZK6126BEVG Elektrobus',
+          tag: 'O‘NG QATOR · YHQ',
+          desc: 'Kumushrang-kulrang korpus, yashil aksent chiziq, yopiq batareya tomi va svetoforda to‘xtaydigan aqlli harakat.',
+          dims: '12.17 × 2.55 × 3.30 m',
+          theta: -0.75, phi: 1.18, radius: 12.5, target: new THREE.Vector3(0, 1.5, 0), follow: yutong
+        },
+        gelik: {
+          title: 'Mercedes-Benz G-Class (Gelik G63)',
+          tag: 'VIP · TOP-10 MAQOM',
+          desc: 'Kvadrat qora korpus, LED halo faralar, tormoz va burilish chiroqlari bilan quvib o‘tuvchi aqlli haydovchi.',
+          dims: '4.87 × 1.93 × 1.97 m',
+          theta: 0.65, phi: 1.2, radius: 7.8, target: new THREE.Vector3(0, 1.1, 0), follow: gelik
+        },
+        malibu: {
+          title: 'Chevrolet Malibu 2 (Malibu XL)',
+          tag: 'REFERAL BONUS',
+          desc: 'Fastback sportiv sedan, qora metallik bo‘yoq, oltin emblema va xavfsiz masofani saqlovchi tizim.',
+          dims: '4.93 × 1.85 × 1.48 m',
+          theta: 0.62, phi: 1.22, radius: 7.8, target: new THREE.Vector3(0, 0.9, 0), follow: malibu
+        },
+        cobalt: {
+          title: 'Chevrolet Cobalt',
+          tag: 'OMMAVIY SHAHAR SEDANI',
+          desc: 'Oq UzAuto sedani — sekin avtobusni burilish chirog‘ini yoqib chap qatordan odob bilan quvib o‘tadi.',
+          dims: '4.48 × 1.74 × 1.51 m',
+          theta: -0.65, phi: 1.22, radius: 7.5, target: new THREE.Vector3(0, 0.9, 0), follow: cobalt
+        },
+        damas: {
+          title: 'Chevrolet Damas',
+          tag: 'O‘ZBEKISTON KLASSIKASI',
+          desc: 'Ingichka va baland 7 o‘rinli mikroven, o‘ng qatorda YHQ bo‘yicha xavfsiz harakatlanadi.',
+          dims: '3.49 × 1.40 × 1.92 m',
+          theta: 0.65, phi: 1.22, radius: 7.0, target: new THREE.Vector3(0, 1.0, 0), follow: damas
+        },
+        taxi: {
+          title: 'Toshkent Rasmiy Taksisi (PKM-139)',
+          tag: 'FIL SUYAGI · TAXI FONAR',
+          desc: 'Fil suyagi rang, old eshikda qora shaxmat kataklari va tunda yonuvchi to‘q sariq TAXI fonari.',
+          dims: '4.48 × 1.74 × 1.72 m',
+          theta: -0.68, phi: 1.22, radius: 7.5, target: new THREE.Vector3(0, 1.0, 0), follow: taxi
+        }
+      };
+
+      function setFocus(key) {
+        const spec = SPECS[key] || SPECS.all;
+        appState.activeFocus = key;
+        document.getElementById('specTitle').textContent = spec.title;
+        document.getElementById('specTag').textContent = spec.tag;
+        document.getElementById('specDesc').textContent = spec.desc;
+        document.getElementById('specDims').textContent = spec.dims;
+
+        camState.goalTheta = spec.theta;
+        camState.goalPhi = spec.phi;
+        camState.goalRadius = spec.radius;
+        camState.followObject = spec.follow;
+        if (!spec.follow) camState.goalTarget.copy(spec.target);
+
+        document.querySelectorAll('.asset-pill').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.focus === key);
+        });
+      }
+
+      // Orbit/Pan/Zoom Controls
+      let isDragging = false, isPanning = false, prevX = 0, prevY = 0;
+      container.addEventListener('contextmenu', e => e.preventDefault());
+      container.addEventListener('pointerdown', e => {
+        isDragging = true; isPanning = e.button === 2; prevX = e.clientX; prevY = e.clientY;
+      });
+      window.addEventListener('pointerup', () => { isDragging = false; isPanning = false; });
+      window.addEventListener('pointermove', e => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevX, dy = e.clientY - prevY;
+        prevX = e.clientX; prevY = e.clientY;
+        if (isPanning) {
+          camState.followObject = null;
+          const panSpeed = camState.radius * 0.0014;
+          camState.goalTarget.x -= Math.cos(camState.theta) * dx * panSpeed;
+          camState.goalTarget.z += Math.sin(camState.theta) * dx * panSpeed;
+          camState.goalTarget.y = Math.max(0.5, camState.goalTarget.y + dy * panSpeed);
+        } else {
+          camState.goalTheta -= dx * 0.007;
+          camState.goalPhi = Math.max(0.25, Math.min(1.46, camState.goalPhi - dy * 0.007));
+        }
+      });
+      container.addEventListener('wheel', e => {
+        e.preventDefault();
+        camState.goalRadius = Math.max(4.5, Math.min(72, camState.goalRadius + e.deltaY * 0.02));
+      }, { passive: false });
+
+      // Smooth Time Mode Cycle Button: Auto -> Day -> Night -> Auto
+      document.getElementById('toggleTimeBtn').addEventListener('click', () => {
+        if (appState.timeMode === 'auto') {
+          appState.timeMode = 'night';
+          document.getElementById('timeIcon').textContent = '🌙';
+          document.getElementById('timeLabel').textContent = 'Tun (Silliq)';
+        } else if (appState.timeMode === 'night') {
+          appState.timeMode = 'day';
+          document.getElementById('timeIcon').textContent = '☀️';
+          document.getElementById('timeLabel').textContent = 'Kun (Silliq)';
+        } else {
+          appState.timeMode = 'auto';
+          document.getElementById('timeIcon').textContent = '🌅';
+          document.getElementById('timeLabel').textContent = 'Avto kun/tun';
+        }
+      });
+
+      document.getElementById('toggleMotionBtn').addEventListener('click', () => {
+        appState.playing = !appState.playing;
+        document.getElementById('motionIcon').textContent = appState.playing ? '⏸' : '▶';
+      });
+      document.getElementById('resetCamBtn').addEventListener('click', () => setFocus('all'));
+      document.querySelectorAll('.asset-pill').forEach(btn => btn.addEventListener('click', () => setFocus(btn.dataset.focus)));
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Train animation
+      let trainPhase = 'moving', dwellTimer = 0, trainSpeed = 8.5;
+      let lastTime = performance.now();
+
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        updateSmoothDayNight(dt);
+
+        if (appState.playing) {
+          updateTrafficLight(dt);
+          updateTrafficAI(dt, now);
+
+          if (trainPhase === 'moving') {
+            const distToStop = 0 - trainGroup.position.x;
+            trainSpeed = (distToStop > 0 && distToStop < 12) ? Math.max(1.2, distToStop * 0.85) : Math.min(9.5, trainSpeed + dt * 4.5);
+            trainGroup.position.x += trainSpeed * dt;
+            doorLedMat.color.setHex(0xffffff);
+            doorLedMat.emissive.setHex(0xffffff);
+            if (trainGroup.position.x >= -0.15 && trainGroup.position.x <= 0.45 && distToStop > -0.3 && dwellTimer <= 0) {
+              trainPhase = 'dwelling'; dwellTimer = 3.2;
+            }
+            if (trainGroup.position.x > 52) { trainGroup.position.x = -52; dwellTimer = 0; }
+          } else {
+            dwellTimer -= dt;
+            if (dwellTimer > 0.9) {
+              doorLedMat.color.setHex(0x22c55e); doorLedMat.emissive.setHex(0x22c55e);
+            } else {
+              const blink = Math.floor(now / 180) % 2 === 0;
+              doorLedMat.color.setHex(blink ? 0xef4444 : 0x334155);
+              doorLedMat.emissive.setHex(blink ? 0xef4444 : 0x000000);
+            }
+            if (dwellTimer <= 0) { trainPhase = 'moving'; trainGroup.position.x = 0.6; trainSpeed = 1.4; }
+          }
+        }
+
+        if (camState.followObject) {
+          const wp = new THREE.Vector3();
+          camState.followObject.getWorldPosition(wp);
+          const yOff = camState.followObject === trainGroup ? 1.5 : 1.0;
+          camState.goalTarget.set(wp.x, wp.y + yOff, wp.z);
+        }
+
+        camState.theta += (camState.goalTheta - camState.theta) * 0.1;
+        camState.phi += (camState.goalPhi - camState.phi) * 0.1;
+        camState.radius += (camState.goalRadius - camState.radius) * 0.1;
+        camState.target.lerp(camState.goalTarget, 0.12);
+
+        camera.position.x = camState.target.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+        camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+        camera.position.z = camState.target.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+        camera.lookAt(camState.target);
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      setFocus('all');
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

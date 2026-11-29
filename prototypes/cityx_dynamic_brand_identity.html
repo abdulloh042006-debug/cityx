@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CityX — Dynamic Brand Identity Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #060913;
+      --panel-bg: rgba(15, 23, 42, 0.72);
+      --border-subtle: rgba(148, 163, 184, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #0f1b38 0%, #060913 55%, #03050a 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .font-display {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+    }
+    .glass {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+    }
+    .mode-btn {
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .mode-btn.active {
+      border-color: var(--accent-primary, #00e5ff);
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: 0 0 24px -6px var(--accent-primary, #00e5ff);
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 60;
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-400 selection:text-slate-950">
+  <!-- Header -->
+  <header class="sticky top-0 z-40 glass border-b border-slate-800/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <canvas id="headerMiniCanvas" width="38" height="38" class="rounded-lg shrink-0"></canvas>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="headerWordmark" class="font-display font-bold tracking-wider text-base sm:text-lg text-white truncate">CityX</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">Dynamic Identity v1.0</span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate">Nomdan generatsiya qilinadigan dinamik brend tizimi</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="toggleMotionBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          ⏸ Animatsiya
+        </button>
+        <button id="exportSvgBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 transition">
+          SVG
+        </button>
+        <button id="exportPngBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 transition">
+          PNG (1024px)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <!-- Main Interactive Stage + Controls -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <!-- Left: Interactive Generative Stage -->
+      <div class="lg:col-span-8 glass rounded-2xl p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3 z-10">
+          <div>
+            <span id="activeModeBadge" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+              ● Kunduzgi Core
+            </span>
+            <span id="seedReadout" class="ml-2 text-xs text-slate-400 font-mono">SEED: CityX</span>
+          </div>
+          <p class="text-xs text-slate-400">Sichqoncha yoki barmoq bilan harakatlantiring — logo jonli o‘zgaradi</p>
+        </div>
+
+        <div id="stageContainer" class="relative w-full h-[340px] sm:h-[430px] rounded-xl overflow-hidden border border-slate-800/80 bg-[#050811]">
+          <canvas id="mainLogoCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+          <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none text-[11px] text-slate-400/90 font-mono">
+            <span id="geometryStatus">4-O‘QLI DINAMIK PRIZMA · 60 FPS</span>
+            <span id="coordsStatus">TILT: 0°, 0°</span>
+          </div>
+        </div>
+
+        <!-- Palette & Geometry Tokens -->
+        <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5" id="paletteStrip">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Right: Dynamic Identity Controls -->
+      <div class="lg:col-span-4 glass rounded-2xl p-4 sm:p-5 flex flex-col gap-5">
+        <!-- Name-driven Generator -->
+        <div>
+          <label for="brandNameInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            1. Nom / Sub-brend (Logoni qayta quradi)
+          </label>
+          <div class="flex gap-2">
+            <input id="brandNameInput" type="text" maxlength="16" value="CityX"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm font-display font-bold tracking-wider text-white"
+              placeholder="CityX" />
+            <button id="resetNameBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 transition shrink-0">
+              Asl
+            </button>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            <button type="button" data-preset="CityX" class="preset-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition">CityX</button>
+            <button type="button" data-preset="TOSHKENT" class="preset-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition">TOSHKENT</button>
+            <button type="button" data-preset="SAMARQAND" class="preset-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition">SAMARQAND</button>
+            <button type="button" data-preset="YUNUSOBOD" class="preset-chip px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition">YUNUSOBOD</button>
+          </div>
+        </div>
+
+        <!-- 5 Dynamic Brand States -->
+        <div>
+          <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            2. Dinamik Holat (Live Rejim)
+          </span>
+          <div class="grid grid-cols-1 gap-2" id="modeButtons">
+            <button type="button" data-mode="day" class="mode-btn active text-left px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-900/60 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">Kunduzgi Core</div>
+                <div class="text-[11px] text-slate-400">Asosiy firuza + oq me’moriy geometriya</div>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+            </button>
+            <button type="button" data-mode="night" class="mode-btn text-left px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-900/60 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">Tungi Neon</div>
+                <div class="text-[11px] text-slate-400">Kechki shahar + yonuvchi deraza impulslari</div>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-indigo-400 shadow-[0_0_10px_#818cf8]"></span>
+            </button>
+            <button type="button" data-mode="vip" class="mode-btn text-left px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-900/60 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">VIP Oltin (Top-3)</div>
+                <div class="text-[11px] text-slate-400">Oltin qirralar va yuqori maqom rejimi</div>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_10px_#fbbf24]"></span>
+            </button>
+            <button type="button" data-mode="district" class="mode-btn text-left px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-900/60 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">Tumanlar Jangi</div>
+                <div class="text-[11px] text-slate-400">Milliy girih panjarasi + raqobat energiyasi</div>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+            </button>
+            <button type="button" data-mode="firework" class="mode-btn text-left px-3.5 py-2.5 rounded-xl border border-slate-700/80 bg-slate-900/60 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">Bayram / Salyut</div>
+                <div class="text-[11px] text-slate-400">Jonli zarrachalar va bayram gradienti</div>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-fuchsia-400 shadow-[0_0_10px_#e879f9]"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sliders -->
+        <div class="space-y-3 pt-1 border-t border-slate-800/80">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400 font-medium">3D Balandlik (Extrusion)</span>
+              <span id="extrusionVal" class="font-mono text-cyan-300">68%</span>
+            </div>
+            <input id="extrusionSlider" type="range" min="15" max="100" value="68" class="w-full accent-cyan-400 cursor-pointer" />
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400 font-medium">Dinamik Tezlik (Pulse)</span>
+              <span id="speedVal" class="font-mono text-cyan-300">1.0x</span>
+            </div>
+            <input id="speedSlider" type="range" min="0" max="25" value="10" class="w-full accent-cyan-400 cursor-pointer" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Brand Applications Grid -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">3. Real Platformalarda Ko‘rinishi (Jonli Sinxron)</h2>
+        <span class="text-xs text-slate-400">Hamma maketlar tanlangan rejim bilan birga o‘zgaradi</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Instagram Avatar -->
+        <div class="glass rounded-2xl p-4 flex flex-col items-center text-center gap-3">
+          <div class="p-[3px] rounded-full bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600">
+            <div class="p-[3px] rounded-full bg-slate-950">
+              <canvas id="igAvatarCanvas" width="96" height="96" class="rounded-full"></canvas>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-white">@cityx.uz</div>
+            <div class="text-[11px] text-slate-400">Instagram Avatar &amp; Story</div>
+          </div>
+        </div>
+
+        <!-- Telegram Bot Icon -->
+        <div class="glass rounded-2xl p-4 flex flex-col items-center text-center gap-3">
+          <div class="relative">
+            <canvas id="tgBotCanvas" width="96" height="96" class="rounded-3xl border border-slate-700/80 shadow-lg"></canvas>
+            <span class="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-md bg-sky-500 text-[10px] font-bold text-white shadow">BOT</span>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-white">@cityx_bot</div>
+            <div class="text-[11px] text-slate-400">Telegram Do‘kon &amp; Mini App</div>
+          </div>
+        </div>
+
+        <!-- Horizontal Website Lockup -->
+        <div class="glass rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-3">
+          <div class="w-full py-4 px-3 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-center gap-3">
+            <canvas id="lockupIconCanvas" width="46" height="46" class="rounded-lg shrink-0"></canvas>
+            <div class="text-left">
+              <div id="lockupText" class="font-display font-extrabold text-lg tracking-wider text-white leading-none">City<span class="text-cyan-400">X</span></div>
+              <div class="text-[10px] text-slate-400 tracking-widest uppercase mt-1">3D VIRTUAL CITY</div>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-white">Sayt Header Lockup</div>
+            <div class="text-[11px] text-slate-400">Gorizontal brend bloki</div>
+          </div>
+        </div>
+
+        <!-- Splash Loading Screen -->
+        <div class="glass rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-3">
+          <div class="w-full h-[96px] rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 relative overflow-hidden">
+            <canvas id="splashCanvas" width="52" height="52"></canvas>
+            <div class="w-28 h-1 rounded-full bg-slate-800 overflow-hidden">
+              <div id="splashBar" class="h-full w-2/3 rounded-full bg-cyan-400 transition-all duration-300"></div>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-white">Yuklanish Ekrani</div>
+            <div class="text-[11px] text-slate-400">1.5 soniyalik jonli intro</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- System Logic Explanation -->
+    <section class="glass rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed">
+      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
+        <div class="font-bold text-cyan-300 mb-1">01. Nega bu haqiqiy Dynamic Identity?</div>
+        <p class="text-slate-300">Oddiy rasm-logo emas: <strong>X</strong> belgisi 4 tomonlama izometrik shahar chorrahasidan qurilgan. Har qanday tuman yoki nom kiritilganda harflar kodi asosida qirralar balandligi va ritmi avtomatik o‘zgaradi.</p>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
+        <div class="font-bold text-amber-300 mb-1">02. Shahar holatiga moslashadi</div>
+        <p class="text-slate-300">Saytda kechki rejim yoqilganda, Top-3 VIP o‘yinchi kirganda yoki osmonda salyut otilganda logotipning o‘zi ham jonli rang va animatsiyasini o‘zgartiradi.</p>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
+        <div class="font-bold text-emerald-300 mb-1">03. Darhol ishlatishga tayyor</div>
+        <p class="text-slate-300">Yuqoridagi <strong>SVG</strong> va <strong>PNG (1024px)</strong> tugmalari orqali joriy dinamik holatni toza vektor yoki yuqori sifatli rasm sifatida yuklab olib, darhol Instagram va Telegram’ga qo‘yishingiz mumkin.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast px-4 py-2.5 rounded-xl bg-slate-900 border border-cyan-400/50 text-xs font-semibold text-cyan-200 shadow-2xl">
+    Yuklab olindi!
+  </div>
+
+  <script>
+    (function () {
+      const MODES = {
+        day: {
+          label: 'Kunduzgi Core',
+          bgTop: '#071326',
+          bgBottom: '#040812',
+          primary: '#00E5FF',
+          secondary: '#38BDF8',
+          accent: '#F8FAFC',
+          gold: '#FACC15',
+          gridColor: 'rgba(56, 189, 248, 0.14)',
+          particles: false,
+          girih: false
+        },
+        night: {
+          label: 'Tungi Neon',
+          bgTop: '#0B0A24',
+          bgBottom: '#03040A',
+          primary: '#22D3EE',
+          secondary: '#818CF8',
+          accent: '#FBBF24',
+          gold: '#F59E0B',
+          gridColor: 'rgba(129, 140, 248, 0.16)',
+          particles: false,
+          girih: false
+        },
+        vip: {
+          label: 'VIP Oltin (Top-3)',
+          bgTop: '#1A1305',
+          bgBottom: '#070604',
+          primary: '#FACC15',
+          secondary: '#F59E0B',
+          accent: '#FEF08A',
+          gold: '#FFFFFF',
+          gridColor: 'rgba(250, 204, 21, 0.14)',
+          particles: true,
+          girih: false
+        },
+        district: {
+          label: 'Tumanlar Jangi',
+          bgTop: '#051F1E',
+          bgBottom: '#040B0E',
+          primary: '#10B981',
+          secondary: '#06B6D4',
+          accent: '#FDE047',
+          gold: '#34D399',
+          gridColor: 'rgba(16, 185, 129, 0.16)',
+          particles: false,
+          girih: true
+        },
+        firework: {
+          label: 'Bayram / Salyut',
+          bgTop: '#1E0929',
+          bgBottom: '#070412',
+          primary: '#F472B6',
+          secondary: '#38BDF8',
+          accent: '#FACC15',
+          gold: '#E879F9',
+          gridColor: 'rgba(244, 114, 182, 0.15)',
+          particles: true,
+          girih: true
+        }
+      };
+
+      const state = {
+        name: 'CityX',
+        mode: 'day',
+        extrusion: 0.68,
+        speed: 1.0,
+        playing: true,
+        time: 0,
+        tiltX: 0,
+        tiltY: 0,
+        targetTiltX: 0,
+        targetTiltY: 0,
+        particles: []
+      };
+
+      // Deterministic hash from name -> shapes & pillar rhythm
+      function hashName(str) {
+        const rawClean = (str || 'CityX').replace(/[^A-Za-z0-9]/g, '') || 'CityX';
+        const clean = rawClean;
+        let h = 2166136261;
+        const upper = clean.toUpperCase();
+        for (let i = 0; i < upper.length; i++) {
+          h ^= upper.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        const vals = [];
+        for (let i = 0; i < 8; i++) {
+          h ^= (h >>> 13);
+          h = Math.imul(h, 1597334677);
+          vals.push(((h >>> 0) % 1000) / 1000);
+        }
+        return { clean, vals };
+      }
+
+      // Init ambient particles
+      for (let i = 0; i < 42; i++) {
+        state.particles.push({
+          angle: Math.random() * Math.PI * 2,
+          radius: 40 + Math.random() * 140,
+          speed: 0.3 + Math.random() * 0.9,
+          size: 1.5 + Math.random() * 2.5,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // DOM refs
+      const mainCanvas = document.getElementById('mainLogoCanvas');
+      const mainCtx = mainCanvas.getContext('2d');
+      const stageContainer = document.getElementById('stageContainer');
+      const headerMiniCanvas = document.getElementById('headerMiniCanvas');
+      const igAvatarCanvas = document.getElementById('igAvatarCanvas');
+      const tgBotCanvas = document.getElementById('tgBotCanvas');
+      const lockupIconCanvas = document.getElementById('lockupIconCanvas');
+      const splashCanvas = document.getElementById('splashCanvas');
+
+      const brandNameInput = document.getElementById('brandNameInput');
+      const resetNameBtn = document.getElementById('resetNameBtn');
+      const extrusionSlider = document.getElementById('extrusionSlider');
+      const speedSlider = document.getElementById('speedSlider');
+      const extrusionVal = document.getElementById('extrusionVal');
+      const speedVal = document.getElementById('speedVal');
+      const toggleMotionBtn = document.getElementById('toggleMotionBtn');
+      const exportSvgBtn = document.getElementById('exportSvgBtn');
+      const exportPngBtn = document.getElementById('exportPngBtn');
+      const activeModeBadge = document.getElementById('activeModeBadge');
+      const seedReadout = document.getElementById('seedReadout');
+      const coordsStatus = document.getElementById('coordsStatus');
+      const headerWordmark = document.getElementById('headerWordmark');
+      const lockupText = document.getElementById('lockupText');
+      const splashBar = document.getElementById('splashBar');
+      const paletteStrip = document.getElementById('paletteStrip');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function resizeMainCanvas() {
+        const rect = stageContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        mainCanvas.width = Math.max(300, Math.floor(rect.width * dpr));
+        mainCanvas.height = Math.max(260, Math.floor(rect.height * dpr));
+        mainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // Draw an isometric 3D pillar/arm for the generative X monogram
+      function drawIsoPrism(ctx, cx, cy, x, y, w, d, h, topCol, leftCol, rightCol, glowCol) {
+        const isoX = (x - y) * 0.866;
+        const isoY = (x + y) * 0.5;
+        const px = cx + isoX;
+        const py = cy + isoY;
+
+        const p0 = { x: px, y: py - h };
+        const p1 = { x: px + w * 0.866, y: py + w * 0.5 - h };
+        const p2 = { x: px + (w - d) * 0.866, y: py + (w + d) * 0.5 - h };
+        const p3 = { x: px - d * 0.866, y: py + d * 0.5 - h };
+
+        const b1 = { x: p1.x, y: p1.y + h };
+        const b2 = { x: p2.x, y: p2.y + h };
+        const b3 = { x: p3.x, y: p3.y + h };
+
+        // Left face
+        ctx.beginPath();
+        ctx.moveTo(p3.x, p3.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(b2.x, b2.y);
+        ctx.lineTo(b3.x, b3.y);
+        ctx.closePath();
+        ctx.fillStyle = leftCol;
+        ctx.fill();
+
+        // Right face
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(b2.x, b2.y);
+        ctx.lineTo(b1.x, b1.y);
+        ctx.closePath();
+        ctx.fillStyle = rightCol;
+        ctx.fill();
+
+        // Top face
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.closePath();
+        ctx.fillStyle = topCol;
+        ctx.fill();
+
+        // Crisp glowing top edge
+        ctx.strokeStyle = glowCol;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Core Generative Dynamic CityX Emblem renderer (used on main stage AND all mini previews + PNG export)
+      function renderDynamicEmblem(ctx, width, height, options = {}) {
+        const m = MODES[state.mode];
+        const { clean, vals } = hashName(state.name);
+        const t = state.time;
+        const showWordmark = options.showWordmark !== false;
+        const showGrid = options.showGrid !== false;
+        const tiltX = options.noTilt ? 0 : state.tiltX;
+        const tiltY = options.noTilt ? 0 : state.tiltY;
+
+        // Background gradient
+        const grad = ctx.createRadialGradient(
+          width * 0.5 + tiltX * 25,
+          height * 0.4 + tiltY * 25,
+          10,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.78
+        );
+        grad.addColorStop(0, m.bgTop);
+        grad.addColorStop(1, m.bgBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        const scale = Math.min(width, height) / (showWordmark ? 360 : 210);
+        const cx = width * 0.5 + tiltX * 14 * scale;
+        const cy = (showWordmark ? height * 0.42 : height * 0.53) + tiltY * 10 * scale;
+
+        // Subtle architectural isometric grid
+        if (showGrid) {
+          ctx.save();
+          ctx.strokeStyle = m.gridColor;
+          ctx.lineWidth = 1;
+          const step = 26 * scale;
+          for (let i = -8; i <= 8; i++) {
+            ctx.beginPath();
+            ctx.moveTo(cx + i * step - 240 * scale, cy - 120 * scale + i * step * 0.5);
+            ctx.lineTo(cx + i * step + 240 * scale, cy + 120 * scale + i * step * 0.5);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(cx + i * step - 240 * scale, cy + 120 * scale - i * step * 0.5);
+            ctx.lineTo(cx + i * step + 240 * scale, cy - 120 * scale - i * step * 0.5);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Optional Girih octagonal halo (Districts / Bayram mode)
+        if (m.girih && showGrid) {
+          ctx.save();
+          ctx.translate(cx, cy - 14 * scale);
+          ctx.rotate(t * 0.15);
+          ctx.strokeStyle = m.primary;
+          ctx.globalAlpha = 0.22;
+          ctx.lineWidth = 1.4 * scale;
+          const r = 92 * scale;
+          for (let k = 0; k < 2; k++) {
+            ctx.beginPath();
+            for (let i = 0; i < 8; i++) {
+              const a = (i * Math.PI) / 4 + k * (Math.PI / 8);
+              const px = Math.cos(a) * r;
+              const py = Math.sin(a) * r * 0.62;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Dynamic X-Crossroads Modular Pillars (sorted back-to-front for crisp 3D depth)
+        const unit = 20 * scale;
+        const ext = (22 + state.extrusion * 52) * scale;
+        const pulse = (idx) => Math.sin(t * 2.1 + idx * 0.85 + vals[idx % 8] * 6.28) * 9 * scale;
+
+        // 9-block generative X geometry: 4 outer arms + 4 mid arms + 1 central spire core
+        const blocks = [
+          // Back-top & back-left
+          { gx: -2, gy: -2, h: ext * (0.45 + vals[0] * 0.45) + pulse(0), role: 'arm' },
+          { gx: -1, gy: -1, h: ext * (0.68 + vals[1] * 0.35) + pulse(1), role: 'mid' },
+          // Right-back & left-front
+          { gx: 2, gy: -2, h: ext * (0.50 + vals[2] * 0.42) + pulse(2), role: 'arm' },
+          { gx: 1, gy: -1, h: ext * (0.72 + vals[3] * 0.32) + pulse(3), role: 'mid' },
+          // Center Core (tallest kinetic tower)
+          { gx: 0, gy: 0, h: ext * (1.18 + vals[4] * 0.28) + pulse(4) * 1.15, role: 'core' },
+          // Left-front
+          { gx: -1, gy: 1, h: ext * (0.66 + vals[5] * 0.34) + pulse(5), role: 'mid' },
+          { gx: -2, gy: 2, h: ext * (0.42 + vals[6] * 0.42) + pulse(6), role: 'arm' },
+          // Front-right
+          { gx: 1, gy: 1, h: ext * (0.74 + vals[7] * 0.30) + pulse(7), role: 'mid' },
+          { gx: 2, gy: 2, h: ext * (0.48 + vals[0] * 0.40) + pulse(8), role: 'arm' }
+        ];
+
+        // Sort by painter's algorithm (gx + gy ascending)
+        blocks.sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+
+        // Ambient glow behind emblem
+        const glow = ctx.createRadialGradient(cx, cy - ext * 0.4, 4, cx, cy - ext * 0.2, 110 * scale);
+        glow.addColorStop(0, m.primary + '44');
+        glow.addColorStop(0.55, m.secondary + '18');
+        glow.addColorStop(1, 'transparent');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy - ext * 0.25, 110 * scale, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (const b of blocks) {
+          const x = (b.gx - 0.5) * unit * 1.06;
+          const y = (b.gy - 0.5) * unit * 1.06;
+          const h = Math.max(8 * scale, b.h + (tiltY * -12 * scale * (b.role === 'core' ? 1.4 : 0.6)));
+          let topCol = m.primary;
+          let leftCol = '#0F172A';
+          let rightCol = '#1E293B';
+          let edgeCol = m.accent;
+
+          if (b.role === 'core') {
+            topCol = m.accent;
+            leftCol = m.secondary;
+            rightCol = m.primary;
+            edgeCol = '#FFFFFF';
+          } else if (b.role === 'mid') {
+            topCol = m.primary;
+            leftCol = '#162544';
+            rightCol = m.secondary;
+            edgeCol = m.accent;
+          } else {
+            topCol = m.secondary;
+            leftCol = '#0B1324';
+            rightCol = '#172540';
+            edgeCol = m.primary;
+          }
+
+          drawIsoPrism(ctx, cx, cy, x, y, unit * 0.92, unit * 0.92, h, topCol, leftCol, rightCol, edgeCol);
+        }
+
+        // Dynamic Particles (VIP / Firework)
+        if (m.particles) {
+          for (const p of state.particles) {
+            const a = p.angle + t * p.speed * 0.5;
+            const r = p.radius * scale * (0.7 + 0.25 * Math.sin(t * 2 + p.phase));
+            const px = cx + Math.cos(a) * r;
+            const py = cy - 25 * scale + Math.sin(a) * r * 0.55;
+            ctx.fillStyle = (p.phase > 3.1 ? m.primary : m.accent);
+            ctx.globalAlpha = 0.45 + 0.45 * Math.sin(t * 3 + p.phase);
+            ctx.beginPath();
+            ctx.arc(px, py, p.size * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Kinetic Wordmark derived from name
+        if (showWordmark) {
+          const textY = height * 0.83;
+          const fontSize = Math.round(Math.max(24, Math.min(48, width * 0.085)));
+          ctx.font = `700 ${fontSize}px "Space Grotesk", "Inter", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          const chars = clean.split('');
+          const spacing = fontSize * 0.72;
+          const totalW = (chars.length - 1) * spacing;
+          const startX = width * 0.5 - totalW * 0.5;
+
+          chars.forEach((ch, idx) => {
+            const isLastX = idx === chars.length - 1;
+            const waveY = Math.sin(t * 2.4 + idx * 0.55) * 2.2 * scale;
+            ctx.save();
+            ctx.fillStyle = isLastX ? m.primary : '#F8FAFC';
+            if (isLastX) {
+              ctx.shadowColor = m.primary;
+              ctx.shadowBlur = 18;
+            }
+            ctx.fillText(ch, startX + idx * spacing, textY + waveY);
+            ctx.restore();
+          });
+
+          // Subtitle tag
+          ctx.font = `600 ${Math.round(fontSize * 0.26)}px "Inter", sans-serif`;
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+          ctx.fillText('DYNAMIC 3D CITY IDENTITY · UZBEKISTAN', width * 0.5, textY + fontSize * 0.72);
+        }
+      }
+
+      function renderMiniPreviews() {
+        const canvases = [
+          { el: headerMiniCanvas, showGrid: false },
+          { el: igAvatarCanvas, showGrid: true },
+          { el: tgBotCanvas, showGrid: true },
+          { el: lockupIconCanvas, showGrid: false },
+          { el: splashCanvas, showGrid: false }
+        ];
+        for (const item of canvases) {
+          const ctx = item.el.getContext('2d');
+          renderDynamicEmblem(ctx, item.el.width, item.el.height, {
+            showWordmark: false,
+            showGrid: item.showGrid,
+            noTilt: true
+          });
+        }
+      }
+
+      function updateUIControls() {
+        const m = MODES[state.mode];
+        const { clean } = hashName(state.name);
+        document.documentElement.style.setProperty('--accent-primary', m.primary);
+
+        activeModeBadge.textContent = '● ' + m.label;
+        activeModeBadge.style.color = m.primary;
+        activeModeBadge.style.borderColor = m.primary + '55';
+        seedReadout.textContent = 'SEED: ' + clean;
+        headerWordmark.textContent = clean;
+
+        if (clean.length > 1) {
+          const prefix = clean.slice(0, -1);
+          const last = clean.slice(-1);
+          lockupText.innerHTML = `${prefix}<span style="color:${m.primary}">${last}</span>`;
+        } else {
+          lockupText.textContent = clean;
+        }
+        splashBar.style.backgroundColor = m.primary;
+
+        // Render palette chips
+        const swatches = [
+          { name: 'Asosiy', hex: m.primary },
+          { name: 'Ikkilamchi', hex: m.secondary },
+          { name: 'Urg‘u', hex: m.accent },
+          { name: 'Fon', hex: m.bgTop }
+        ];
+        paletteStrip.innerHTML = swatches.map(s => `
+          <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+            <span class="w-5 h-5 rounded-md shrink-0 border border-white/15" style="background:${s.hex}"></span>
+            <div class="min-w-0">
+              <div class="text-[10px] text-slate-400 uppercase">${s.name}</div>
+              <div class="text-xs font-mono font-semibold text-slate-200 truncate">${s.hex}</div>
+            </div>
+          </div>
+        `).join('');
+
+        // Highlight active mode button
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.mode === state.mode);
+        });
+      }
+
+      // Generate true vector SVG matching current state
+      function generateSvgString() {
+        const m = MODES[state.mode];
+        const { clean, vals } = hashName(state.name);
+        const w = 800, h = 800, cx = 400, cy = 350, unit = 42;
+        const ext = 44 + state.extrusion * 105;
+
+        const blocks = [
+          { gx: -2, gy: -2, h: ext * (0.45 + vals[0] * 0.45), role: 'arm' },
+          { gx: -1, gy: -1, h: ext * (0.68 + vals[1] * 0.35), role: 'mid' },
+          { gx: 2, gy: -2, h: ext * (0.50 + vals[2] * 0.42), role: 'arm' },
+          { gx: 1, gy: -1, h: ext * (0.72 + vals[3] * 0.32), role: 'mid' },
+          { gx: 0, gy: 0, h: ext * (1.18 + vals[4] * 0.28), role: 'core' },
+          { gx: -1, gy: 1, h: ext * (0.66 + vals[5] * 0.34), role: 'mid' },
+          { gx: -2, gy: 2, h: ext * (0.42 + vals[6] * 0.42), role: 'arm' },
+          { gx: 1, gy: 1, h: ext * (0.74 + vals[7] * 0.30), role: 'mid' },
+          { gx: 2, gy: 2, h: ext * (0.48 + vals[0] * 0.40), role: 'arm' }
+        ].sort((a, b) => (a.gx + a.gy) - (b.gx + b.gy));
+
+        let shapes = '';
+        for (const b of blocks) {
+          const x = (b.gx - 0.5) * unit * 1.06;
+          const y = (b.gy - 0.5) * unit * 1.06;
+          const bw = unit * 0.92;
+          const px = cx + (x - y) * 0.866;
+          const py = cy + (x + y) * 0.5;
+          const p0 = [px, py - b.h];
+          const p1 = [px + bw * 0.866, py + bw * 0.5 - b.h];
+          const p2 = [px, py + bw - b.h];
+          const p3 = [px - bw * 0.866, py + bw * 0.5 - b.h];
+          const b1 = [p1[0], p1[1] + b.h];
+          const b2 = [p2[0], p2[1] + b.h];
+          const b3 = [p3[0], p3[1] + b.h];
+
+          const topCol = b.role === 'core' ? m.accent : (b.role === 'mid' ? m.primary : m.secondary);
+          const leftCol = b.role === 'core' ? m.secondary : (b.role === 'mid' ? '#162544' : '#0B1324');
+          const rightCol = b.role === 'core' ? m.primary : (b.role === 'mid' ? m.secondary : '#172540');
+
+          shapes += `<polygon points="${p3} ${p2} ${b2} ${b3}" fill="${leftCol}"/>`;
+          shapes += `<polygon points="${p1} ${p2} ${b2} ${b1}" fill="${rightCol}"/>`;
+          shapes += `<polygon points="${p0} ${p1} ${p2} ${p3}" fill="${topCol}" stroke="${m.accent}" stroke-width="1.5"/>`;
+        }
+
+        const prefix = clean.length > 1 ? clean.slice(0, -1) : clean;
+        const last = clean.length > 1 ? clean.slice(-1) : '';
+
+        return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="${m.bgTop}"/>
+      <stop offset="100%" stop-color="${m.bgBottom}"/>
+    </radialGradient>
+  </defs>
+  <rect width="${w}" height="${h}" fill="url(#bg)"/>
+  ${shapes}
+  <text x="400" y="655" text-anchor="middle" font-family="Space Grotesk, Inter, Arial, sans-serif" font-weight="800" font-size="76" letter-spacing="10" fill="#F8FAFC">${prefix}<tspan fill="${m.primary}">${last}</tspan></text>
+  <text x="400" y="705" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="600" font-size="18" letter-spacing="5" fill="#94A3B8">DYNAMIC 3D CITY IDENTITY</text>
+</svg>`;
+      }
+
+      // Event Listeners
+      brandNameInput.addEventListener('input', (e) => {
+        state.name = e.target.value || 'CityX';
+        updateUIControls();
+        renderMiniPreviews();
+      });
+
+      resetNameBtn.addEventListener('click', () => {
+        state.name = 'CityX';
+        brandNameInput.value = 'CityX';
+        updateUIControls();
+        renderMiniPreviews();
+      });
+
+      document.querySelectorAll('.preset-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.name = btn.dataset.preset;
+          brandNameInput.value = btn.dataset.preset;
+          updateUIControls();
+          renderMiniPreviews();
+        });
+      });
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          updateUIControls();
+          renderMiniPreviews();
+        });
+      });
+
+      extrusionSlider.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.extrusion = v / 100;
+        extrusionVal.textContent = v + '%';
+        renderMiniPreviews();
+      });
+
+      speedSlider.addEventListener('input', (e) => {
+        const v = Number(e.target.value) / 10;
+        state.speed = v;
+        speedVal.textContent = v.toFixed(1) + 'x';
+      });
+
+      toggleMotionBtn.addEventListener('click', () => {
+        state.playing = !state.playing;
+        toggleMotionBtn.textContent = state.playing ? '⏸ Animatsiya' : '▶ Davom etish';
+      });
+
+      exportSvgBtn.addEventListener('click', () => {
+        const svg = generateSvgString();
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${hashName(state.name).clean.toLowerCase()}_${state.mode}_logo.svg`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Vektor SVG logo yuklab olindi!');
+      });
+
+      exportPngBtn.addEventListener('click', () => {
+        const off = document.createElement('canvas');
+        off.width = 1024;
+        off.height = 1024;
+        const octx = off.getContext('2d');
+        renderDynamicEmblem(octx, 1024, 1024, { showWordmark: true, showGrid: true, noTilt: true });
+        const url = off.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${hashName(state.name).clean.toLowerCase()}_${state.mode}_1024.png`;
+        a.click();
+        showToast('1024x1024 PNG logo yuklab olindi!');
+      });
+
+      // Pointer tilt interaction on main stage
+      function handlePointer(clientX, clientY) {
+        const rect = stageContainer.getBoundingClientRect();
+        const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
+        state.targetTiltX = Math.max(-1, Math.min(1, nx));
+        state.targetTiltY = Math.max(-1, Math.min(1, ny));
+      }
+      mainCanvas.addEventListener('pointermove', (e) => handlePointer(e.clientX, e.clientY));
+      mainCanvas.addEventListener('pointerleave', () => {
+        state.targetTiltX = 0;
+        state.targetTiltY = 0;
+      });
+
+      window.addEventListener('resize', resizeMainCanvas);
+
+      // Animation Loop
+      let lastTs = performance.now();
+      let miniTick = 0;
+      function animate(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+
+        if (state.playing) {
+          state.time += dt * state.speed;
+        }
+        state.tiltX += (state.targetTiltX - state.tiltX) * 0.12;
+        state.tiltY += (state.targetTiltY - state.tiltY) * 0.12;
+
+        const rect = stageContainer.getBoundingClientRect();
+        renderDynamicEmblem(mainCtx, rect.width, rect.height, { showWordmark: true, showGrid: true });
+
+        coordsStatus.textContent = `TILT: ${Math.round(state.tiltX * 18)}°, ${Math.round(state.tiltY * 18)}°`;
+
+        miniTick++;
+        if (miniTick % 3 === 0) {
+          renderMiniPreviews();
+        }
+        requestAnimationFrame(animate);
+      }
+
+      // Boot
+      resizeMainCanvas();
+      updateUIControls();
+      renderMiniPreviews();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

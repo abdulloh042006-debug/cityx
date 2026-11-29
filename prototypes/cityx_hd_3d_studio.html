@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CityX — High-Detail 3D Asset Render Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #050811; color: #f8fafc;
+      user-select: none; -webkit-user-select: none;
+    }
+    .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    #canvasWrap { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    #canvasWrap:active { cursor: grabbing; }
+    .panel {
+      background: rgba(10, 15, 28, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .model-btn { transition: all 0.2s ease; white-space: nowrap; }
+    .model-btn.active {
+      background: rgba(6, 182, 212, 0.22);
+      border-color: #22d3ee;
+      color: #e0f2fe;
+      box-shadow: 0 0 18px -5px rgba(34, 211, 238, 0.7);
+    }
+    .ctrl-pill.active {
+      background: rgba(250, 204, 21, 0.2);
+      border-color: #facc15;
+      color: #fef08a;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .toast {
+      position: fixed; top: 72px; left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 70;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="canvasWrap"></div>
+
+  <!-- Top Studio Header -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto shadow-xl">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-display font-bold text-slate-950 text-sm">X</div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-display font-bold text-sm sm:text-base text-white">City<span class="text-cyan-400">X</span></span>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">HD 3D RENDER STUDIO</span>
+        </div>
+        <p id="meshStats" class="text-[10px] font-mono text-slate-400">PBR Studio Lighting · 360° Turntable</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="lightModeBtn" type="button" class="panel hover:bg-slate-800 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-amber-300 transition">Studiya</button>
+      <button id="spinBtn" type="button" class="panel ctrl-pill active px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 transition">360°</button>
+      <button id="wireBtn" type="button" class="panel ctrl-pill px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 transition">To‘r</button>
+      <button id="renderShotBtn" type="button" class="panel hover:bg-cyan-500/25 border-cyan-400/40 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-200 transition">Render PNG</button>
+    </div>
+  </header>
+
+  <!-- Bottom Model Inspector & 8-Model Selector -->
+  <footer class="fixed bottom-2.5 left-2.5 right-2.5 z-20 max-w-5xl mx-auto flex flex-col gap-2 pointer-events-none">
+    <div class="panel rounded-2xl px-4 py-2.5 pointer-events-auto shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 id="modelTitle" class="font-display font-bold text-sm sm:text-base text-white truncate">Toshkent Teleminorasi (375 m)</h1>
+          <span id="modelBadge" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">ULTRA DETAIL</span>
+        </div>
+        <p id="modelDesc" class="text-[11px] text-slate-300 mt-0.5 leading-snug">3 ta qiya tayanch oyoq, po‘lat diagonal panjara karkasi, Koinot 2 qavatli oynavand kapsulasi, bayroq rangli balkon va dinamik tungi LED.</p>
+      </div>
+      <div id="partsCounter" class="text-[11px] font-mono text-amber-300 bg-slate-900/90 px-3 py-1.5 rounded-xl border border-slate-700/80 shrink-0 self-start sm:self-center">
+        Detallar: 0 ta
+      </div>
+    </div>
+
+    <div id="modelBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pointer-events-auto">
+      <button type="button" data-model="tvtower" class="model-btn active panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Teleminora</button>
+      <button type="button" data-model="minor" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Minor Masjidi</button>
+      <button type="button" data-model="nestone" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Nest One</button>
+      <button type="button" data-model="chorsu" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Chorsu Bozori</button>
+      <button type="button" data-model="metro" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Halqa Metro + 81-765.5</button>
+      <button type="button" data-model="humo" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Humo Arena</button>
+      <button type="button" data-model="gelik" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">Gelik G63 AMG</button>
+      <button type="button" data-model="viphome" class="model-btn panel px-3 py-2 rounded-xl text-xs font-semibold text-slate-200">VIP Uy + Vertolyot</button>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast panel px-4 py-2 rounded-xl border border-cyan-400/50 text-xs font-semibold text-cyan-200 shadow-2xl"></div>
+
+  <script>
+    (function () {
+      const container = document.getElementById('canvasWrap');
+      const scene = new THREE.Scene();
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 350);
+      const cam = { theta: 0.65, phi: 1.12, radius: 28, target: new THREE.Vector3(0, 6, 0), gTheta: 0.65, gPhi: 1.12, gRadius: 28, gTarget: new THREE.Vector3(0, 6, 0) };
+
+      let autoSpin = true;
+      let wireframeOn = false;
+      let lightPreset = 'studio'; // studio | day | night
+      let activeModelKey = 'tvtower';
+      let animHooks = [];
+
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // 3-Point Studio PBR Lighting Rig
+      const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.75);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
+      keyLight.position.set(22, 34, 24);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.left = -28; keyLight.shadow.camera.right = 28;
+      keyLight.shadow.camera.top = 38; keyLight.shadow.camera.bottom = -20;
+      keyLight.shadow.bias = -0.0004;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+      rimLight.position.set(-24, 18, -22);
+      scene.add(rimLight);
+
+      const fillLight = new THREE.PointLight(0xf59e0b, 0.45, 70);
+      fillLight.position.set(16, 10, -18);
+      scene.add(fillLight);
+
+      // Studio Turntable Pedestal
+      const pedestalGroup = new THREE.Group();
+      scene.add(pedestalGroup);
+
+      const floorDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(16, 17, 0.6, 64),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 })
+      );
+      floorDisc.position.y = -0.3;
+      floorDisc.receiveShadow = true;
+      pedestalGroup.add(floorDisc);
+
+      const pedRing = new THREE.Mesh(
+        new THREE.TorusGeometry(16.1, 0.08, 12, 80),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.4 })
+      );
+      pedRing.rotation.x = Math.PI / 2;
+      pedRing.position.y = 0.02;
+      pedestalGroup.add(pedRing);
+
+      const gridHelper = new THREE.GridHelper(64, 32, 0x1e3a5f, 0x0f172a);
+      gridHelper.position.y = -0.62;
+      scene.add(gridHelper);
+
+      const stageRoot = new THREE.Group();
+      scene.add(stageRoot);
+
+      // Procedural High-Res Textures
+      function makeMosaicTex(bg, rib, accent, gold) {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 512);
+        // Tile mosaic grid
+        for (let y = 0; y < 512; y += 16) {
+          for (let x = 0; x < 512; x += 16) {
+            ctx.fillStyle = ((x + y) / 16) % 2 === 0 ? rib : accent;
+            ctx.globalAlpha = 0.25;
+            ctx.fillRect(x + 1, y + 1, 14, 14);
+          }
+        }
+        ctx.globalAlpha = 1;
+        // Diamond girih motif bands
+        ctx.strokeStyle = gold || '#e0f2fe';
+        ctx.lineWidth = 3;
+        for (let y = 32; y < 512; y += 64) {
+          ctx.beginPath();
+          for (let x = 0; x <= 512; x += 32) {
+            ctx.lineTo(x, y + (x % 64 === 0 ? -12 : 12));
+          }
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeCurtainWallTex(cols, rows, bgHex, litHex, frameHex) {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bgHex; ctx.fillRect(0, 0, 512, 512);
+        const cw = 512 / cols, ch = 512 / rows;
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            const lit = ((r * 11 + col * 7) % 5) !== 0;
+            ctx.fillStyle = lit ? litHex : '#0b1220';
+            ctx.fillRect(col * cw + 4, r * ch + 4, cw - 8, ch - 8);
+            ctx.strokeStyle = frameHex; ctx.lineWidth = 2;
+            ctx.strokeRect(col * cw + 4, r * ch + 4, cw - 8, ch - 8);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeSignTex(text, bg, fg) {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 128);
+        ctx.fillStyle = fg; ctx.font = 'bold 52px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, 256, 66);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // =========================================================================
+      // MODEL 1: TOSHKENT TELEMINORASI (HIGH-DETAIL STEEL LATTICE + KOINOT)
+      // =========================================================================
+      function buildTVTowerHD() {
+        const g = new THREE.Group();
+        const steel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.25 });
+        const darkSteel = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
+        const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, emissive: 0xfef08a, emissiveIntensity: 0.45, roughness: 0.1, metalness: 0.6 });
+        const ledMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x00e5ff, emissiveIntensity: 1.4 });
+
+        // Base Rotunda Pavilion + Entrance Arches
+        const rotunda = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 1.8, 32), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 }));
+        rotunda.position.y = 0.9; rotunda.castShadow = true; g.add(rotunda);
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI * 2) / 12;
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.8, 8), darkSteel);
+          col.position.set(Math.cos(a) * 4.35, 0.9, Math.sin(a) * 4.35); g.add(col);
+        }
+
+        // 3 Tapered Conical Support Legs + Foundation Plinths + Tie-Beams
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI * 2) / 3;
+          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.35, 0.65, 16), darkSteel);
+          plinth.position.set(Math.cos(a) * 4.6, 0.32, Math.sin(a) * 4.6); g.add(plinth);
+
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.78, 10.6, 16), steel);
+          leg.position.set(Math.cos(a) * 2.7, 5.0, Math.sin(a) * 2.7);
+          leg.rotation.z = Math.cos(a) * 0.36;
+          leg.rotation.x = -Math.sin(a) * 0.36;
+          leg.castShadow = true; g.add(leg);
+        }
+
+        // Central Core Shaft + Open Steel Lattice Cage (Crisp Cross-Struts!)
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.25, 22.0, 24), steel);
+        core.position.y = 11.0; core.castShadow = true; g.add(core);
+
+        for (let y = 2.2; y < 21.0; y += 1.6) {
+          const r = 1.65 - (y / 22.0) * 0.45;
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.055, 6, 24), darkSteel);
+          ring.rotation.x = Math.PI / 2; ring.position.y = y; g.add(ring);
+          for (let j = 0; j < 6; j++) {
+            const ang = (j * Math.PI * 2) / 6 + (y * 0.25);
+            const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6), steel);
+            strut.position.set(Math.cos(ang) * r, y + 0.8, Math.sin(ang) * r);
+            strut.rotation.z = 0.28; g.add(strut);
+          }
+        }
+
+        // Multi-Tiered Observation Deck & 2-Level Koinot Restaurant Pods
+        const obsBase = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 1.95, 0.7, 32), steel);
+        obsBase.position.y = 9.4; g.add(obsBase);
+
+        const koinotRed = new THREE.Mesh(new THREE.CylinderGeometry(2.95, 2.85, 0.95, 32), glassMat);
+        koinotRed.position.y = 10.2; g.add(koinotRed);
+        const koinotBlue = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.75, 0.85, 32), glassMat);
+        koinotBlue.position.y = 11.1; g.add(koinotBlue);
+
+        // Ornamental Uzbekistan Flag-Colored Ceramic Balcony Rings + Vertical Window Mullions
+        [
+          { y: 9.7, r: 2.98, col: 0x22c55e },
+          { y: 10.68, r: 3.0, col: 0xf8fafc },
+          { y: 11.55, r: 2.74, col: 0x00b4d8 }
+        ].forEach(band => {
+          const t = new THREE.Mesh(new THREE.TorusGeometry(band.r, 0.09, 8, 36), new THREE.MeshStandardMaterial({ color: band.col, emissive: band.col, emissiveIntensity: 0.35 }));
+          t.rotation.x = Math.PI / 2; t.position.y = band.y; g.add(t);
+        });
+        for (let m = 0; m < 18; m++) {
+          const a = (m * Math.PI * 2) / 18;
+          const mul = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.85, 0.08), steel);
+          mul.position.set(Math.cos(a) * 2.92, 10.6, Math.sin(a) * 2.92);
+          mul.rotation.y = -a; g.add(mul);
+        }
+
+        // Upper 220m Technical Pod + Satellite Dishes
+        const techPod = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.3, 1.5, 24), steel);
+        techPod.position.y = 20.4; g.add(techPod);
+        const ledRing = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.72, 0.36, 24), ledMat);
+        ledRing.position.y = 20.4; g.add(ledRing);
+
+        // 4-Stage Tapering Antenna Spire + Dynamic LED Chasers
+        const stages = [[0.72, 0.95, 4.2, 23.2], [0.46, 0.70, 3.8, 27.1], [0.24, 0.44, 3.4, 30.6], [0.08, 0.22, 3.0, 33.7]];
+        stages.forEach(([rt, rb, h, y], idx) => {
+          const seg = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 16), idx % 2 === 1 ? ledMat : steel);
+          seg.position.y = y; g.add(seg);
+        });
+
+        // Animated Uzbekistan Flag at Tip
+        const flagTex = (() => {
+          const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#0099b5'; ctx.fillRect(0, 0, 128, 20);
+          ctx.fillStyle = '#ce1126'; ctx.fillRect(0, 20, 128, 3);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 23, 128, 18);
+          ctx.fillStyle = '#ce1126'; ctx.fillRect(0, 41, 128, 3);
+          ctx.fillStyle = '#1eb53a'; ctx.fillRect(0, 44, 128, 20);
+          return new THREE.CanvasTexture(c);
+        })();
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshStandardMaterial({ map: flagTex, emissive: 0xffffff, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+        flag.position.set(1.12, 34.8, 0); g.add(flag);
+
+        animHooks.push((dt, now) => {
+          flag.rotation.y = Math.sin(now * 0.0055) * 0.24;
+          ledMat.emissive.setHSL((now * 0.00014) % 1, 0.9, 0.55);
+        });
+
+        g.scale.setScalar(0.62);
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 2: MINOR MASJIDI (WHITE MARBLE ARCADES, PISHTAQ & SHEREFE MINARETS)
+      // =========================================================================
+      function buildMinorMosqueHD() {
+        const g = new THREE.Group();
+        const marble = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.08 });
+        const creamMarble = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28 });
+        const turq = new THREE.MeshStandardMaterial({ map: makeMosaicTex('#06b6d4', '#22d3ee', '#0284c7', '#facc15'), roughness: 0.18, metalness: 0.28 });
+        const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.88, roughness: 0.18 });
+        const wood = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+
+        // Stepped White Marble Stylobate
+        const step1 = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.45, 13.6), creamMarble);
+        step1.position.y = 0.225; step1.receiveShadow = true; g.add(step1);
+        const step2 = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.35, 12.4), marble);
+        step2.position.y = 0.62; step2.receiveShadow = true; g.add(step2);
+
+        // Main 2-Story Prayer Hall + Side Arched Colonnades
+        const hall = new THREE.Mesh(new THREE.BoxGeometry(11.6, 5.2, 9.6), marble);
+        hall.position.set(0, 3.4, -0.6); hall.castShadow = true; g.add(hall);
+
+        // Side Recessed Pointed Arches & Carved Columns
+        for (let side of [-1, 1]) {
+          for (let z = -3.6; z <= 2.4; z += 2.0) {
+            const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.4, 12), marble);
+            pil.position.set(side * 6.0, 3.0, z); g.add(pil);
+            const niche = new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.0, 1.3), new THREE.MeshStandardMaterial({ color: 0x0c4a6e, emissive: 0x0284c7, emissiveIntensity: 0.2 }));
+            niche.position.set(side * 5.82, 2.8, z + 1.0); g.add(niche);
+          }
+        }
+
+        // Grand Front Pishtaq (Portal) with Calligraphic Blue-Gold Frame & Carved Doors
+        const pishtaq = new THREE.Mesh(new THREE.BoxGeometry(5.2, 7.6, 1.6), marble);
+        pishtaq.position.set(0, 4.6, 4.4); pishtaq.castShadow = true; g.add(pishtaq);
+        const tileFrame = new THREE.Mesh(new THREE.BoxGeometry(4.2, 6.4, 0.16), turq);
+        tileFrame.position.set(0, 4.3, 5.22); g.add(tileFrame);
+        const recess = new THREE.Mesh(new THREE.BoxGeometry(3.0, 5.0, 0.35), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
+        recess.position.set(0, 3.6, 5.2); g.add(recess);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.2, 0.2), wood);
+        door.position.set(0, 2.4, 5.32); g.add(door);
+
+        // Drum with 16 Clerestory Windows + Ribbed Turquoise Dome + Golden Finial
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.25, 2.0, 32), marble);
+        drum.position.set(0, 6.9, -0.6); g.add(drum);
+        for (let w = 0; w < 16; w++) {
+          const a = (w * Math.PI * 2) / 16;
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 0.12), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0xfef08a, emissiveIntensity: 0.45 }));
+          win.position.set(Math.cos(a) * 3.2, 6.9, -0.6 + Math.sin(a) * 3.2);
+          win.rotation.y = -a + Math.PI / 2; g.add(win);
+        }
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(3.35, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.58), turq);
+        dome.position.set(0, 7.7, -0.6); dome.castShadow = true; g.add(dome);
+        const finialShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 1.9, 10), gold);
+        finialShaft.position.set(0, 11.7, -0.6); g.add(finialShaft);
+        const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), gold);
+        finialOrb.position.set(0, 11.4, -0.6); g.add(finialOrb);
+
+        // 2x 38m Slender White Marble Minarets with Projecting Sherefe Balconies
+        [-7.0, 7.0].forEach(mx => {
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 1.6, 12), marble);
+          base.position.set(mx, 1.6, 4.4); g.add(base);
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.84, 10.6, 20), marble);
+          shaft.position.set(mx, 7.5, 4.4); shaft.castShadow = true; g.add(shaft);
+          // Blue tile collar bands
+          [5.2, 9.6].forEach(by => {
+            const band = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.08, 8, 20), turq);
+            band.rotation.x = Math.PI / 2; band.position.set(mx, by, 4.4); g.add(band);
+          });
+          // Sherefe (Balcony)
+          const balc = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.62, 0.65, 16), marble);
+          balc.position.set(mx, 12.6, 4.4); g.add(balc);
+          const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.4, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xfef08a, emissiveIntensity: 0.35 }));
+          lantern.position.set(mx, 13.55, 4.4); g.add(lantern);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.45, 16), turq);
+          cap.position.set(mx, 14.95, 4.4); g.add(cap);
+        });
+
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 3: NEST ONE (51-FLOOR STEPPED GLASS SKYSCRAPER + COPPER BANDS)
+      // =========================================================================
+      function buildNestOneHD() {
+        const g = new THREE.Group();
+        const curtainTex = makeCurtainWallTex(10, 18, '#0f172a', '#bae6fd', '#334155');
+        const glassTower = new THREE.MeshStandardMaterial({
+          map: curtainTex, emissiveMap: curtainTex, emissive: 0x38bdf8, emissiveIntensity: 0.35,
+          roughness: 0.14, metalness: 0.72
+        });
+        const copper = new THREE.MeshStandardMaterial({ color: 0xea580c, metalness: 0.65, roughness: 0.28 });
+        const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.25 });
+
+        // Gala Retail Podium (3 tiers + Glass Canopy)
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.2, 9.2), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.4 }));
+        pod.position.y = 1.1; pod.castShadow = true; g.add(pod);
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.0), copper);
+        canopy.position.set(0, 2.05, 5.4); g.add(canopy);
+
+        // Multi-Volume Interlocking 51-Floor Tower Shafts
+        const mainCore = new THREE.Mesh(new THREE.BoxGeometry(5.2, 20.0, 4.6), glassTower);
+        mainCore.position.set(0, 12.2, 0); mainCore.castShadow = true; g.add(mainCore);
+
+        const eastWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 15.2, 3.8), glassTower);
+        eastWing.position.set(3.2, 9.8, 0.3); eastWing.castShadow = true; g.add(eastWing);
+
+        const westWing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 17.6, 4.0), glassTower);
+        westWing.position.set(-3.1, 11.0, -0.2); westWing.castShadow = true; g.add(westWing);
+
+        // Signature Vertical Architectural Steel Fins
+        for (let x = -2.4; x <= 2.41; x += 1.2) {
+          const finF = new THREE.Mesh(new THREE.BoxGeometry(0.12, 20.4, 0.25), steel);
+          finF.position.set(x, 12.2, 2.38); g.add(finF);
+          const finB = new THREE.Mesh(new THREE.BoxGeometry(0.12, 20.4, 0.25), steel);
+          finB.position.set(x, 12.2, -2.38); g.add(finB);
+        }
+
+        // Copper-Orange Mechanical Sky-Lobby Bands
+        [7.5, 14.8, 22.1].forEach(y => {
+          const band = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.42, 5.0), copper);
+          band.position.y = y; g.add(band);
+        });
+
+        // Crown Frame + Tapering Antenna Spire + Blinking Red Aviation Beacon
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.2, 3.4), glassTower);
+        crown.position.y = 23.3; g.add(crown);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 4.8, 12), steel);
+        spire.position.y = 26.8; g.add(spire);
+        const beaconMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 2.5 });
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), beaconMat);
+        beacon.position.y = 29.3; g.add(beacon);
+
+        animHooks.push((dt, now) => {
+          beaconMat.emissiveIntensity = (Math.sin(now * 0.006) > 0) ? 3.0 : 0.2;
+        });
+
+        g.scale.setScalar(0.76);
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 4: CHORSU BOZORI (24-RIBBED SCULPTED TURQUOISE DOME + 7 CUPOLAS)
+      // =========================================================================
+      function buildChorsuHD() {
+        const g = new THREE.Group();
+        const domeTex = makeMosaicTex('#0891b2', '#22d3ee', '#0e7490', '#e0f2fe');
+        const domeMat = new THREE.MeshStandardMaterial({ map: domeTex, roughness: 0.22, metalness: 0.22 });
+        const ribMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.3, metalness: 0.25 });
+        const conc = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.8 });
+
+        // Circular Sunken Podium & Radial Entrance Stairs
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(11.8, 12.2, 1.2, 48), conc);
+        pod.position.y = 0.6; pod.receiveShadow = true; g.add(pod);
+
+        // Lower Colonnade Drum
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.5, 1.6, 36), conc);
+        drum.position.y = 2.0; g.add(drum);
+        for (let i = 0; i < 24; i++) {
+          const a = (i * Math.PI * 2) / 24;
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.6, 0.55), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
+          col.position.set(Math.cos(a) * 7.35, 2.0, Math.sin(a) * 7.35);
+          col.rotation.y = -a; g.add(col);
+        }
+
+        // Main 86m Hemisphere + 24 Sculpted 3D Structural Ribs
+        const mainDome = new THREE.Mesh(new THREE.SphereGeometry(7.15, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.5), domeMat);
+        mainDome.position.y = 2.6; mainDome.castShadow = true; g.add(mainDome);
+
+        for (let i = 0; i < 24; i++) {
+          const a = (i * Math.PI * 2) / 24;
+          const rib = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.08, 6, 24, Math.PI * 0.46), ribMat);
+          rib.position.y = 2.6;
+          rib.rotation.y = a; g.add(rib);
+        }
+
+        // Upper Golden Skylight Lantern Crown
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.55, 1.1, 20), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 }));
+        crown.position.y = 9.75; g.add(crown);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(1.32, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45), domeMat);
+        cap.position.y = 10.25; g.add(cap);
+
+        // 7 Surrounding Rhizomatic Cupolas + Vaulted Market Bays
+        for (let i = 0; i < 7; i++) {
+          const a = (i * Math.PI * 2) / 7;
+          const sx = Math.cos(a) * 9.5, sz = Math.sin(a) * 9.5;
+          const subDrum = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.0, 1.3, 18), conc);
+          subDrum.position.set(sx, 1.85, sz); g.add(subDrum);
+          const subDome = new THREE.Mesh(new THREE.SphereGeometry(1.95, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), domeMat);
+          subDome.position.set(sx, 2.45, sz); subDome.castShadow = true; g.add(subDome);
+        }
+
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 5: HALQA METRO STATION + SCULPTED 81-765.5 "MOSKVA" TRAIN
+      // =========================================================================
+      function buildMetroHD() {
+        const g = new THREE.Group();
+        const conc = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+        const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.25 });
+        const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
+        const glass = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.38, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide });
+
+        // Viaduct Deck + Beveled T-Piers + Rails + Sleepers
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(24, 0.75, 7.6), conc);
+        deck.position.y = 4.6; deck.castShadow = true; g.add(deck);
+
+        [-8, 0, 8].forEach(px => {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.3, 1.6), conc);
+          pier.position.set(px, 2.15, 0); pier.castShadow = true; g.add(pier);
+          const rigel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.65, 7.2), conc);
+          rigel.position.set(px, 4.15, 0); g.add(rigel);
+        });
+
+        // Concrete sleepers + twin steel rails + yellow third rail
+        for (let x = -11.5; x <= 11.5; x += 0.9) {
+          const slp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 2.1), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+          slp.position.set(x, 5.02, 1.85); g.add(slp);
+        }
+        [1.15, 2.55].forEach(rz => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(24, 0.14, 0.08), steel);
+          rail.position.set(0, 5.12, rz); g.add(rail);
+        });
+        const thirdRail = new THREE.Mesh(new THREE.BoxGeometry(24, 0.18, 0.14), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+        thirdRail.position.set(0, 5.18, 0.75); g.add(thirdRail);
+
+        // Marble Platform + Yellow Tactile Line + Digital LED Sign
+        const plat = new THREE.Mesh(new THREE.BoxGeometry(24, 0.75, 3.6), new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.3 }));
+        plat.position.set(0, 5.32, -1.8); g.add(plat);
+        const tact = new THREE.Mesh(new THREE.BoxGeometry(24, 0.03, 0.24), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+        tact.position.set(0, 5.71, -0.18); g.add(tact);
+
+        // Curved Truss-Arch Glass Canopy (Geodesic-style diagonal ribs!)
+        for (let x = -11; x <= 11.1; x += 2.75) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(4.8, 0.11, 8, 28, Math.PI), steel);
+          arch.rotation.y = Math.PI / 2; arch.position.set(x, 5.2, 0); g.add(arch);
+        }
+        const canopy = new THREE.Mesh(new THREE.CylinderGeometry(4.74, 4.74, 22.4, 24, 1, true, 0, Math.PI), glass);
+        canopy.rotation.z = Math.PI / 2; canopy.rotation.x = -Math.PI / 2; canopy.position.y = 5.2; g.add(canopy);
+        const spine = new THREE.Mesh(new THREE.CylinderGeometry(4.86, 4.86, 22.8, 16, 1, true, Math.PI * 0.34, Math.PI * 0.32), darkSteel);
+        spine.rotation.z = Math.PI / 2; spine.rotation.x = -Math.PI / 2; spine.position.y = 5.2; g.add(spine);
+
+        // Overhead LED Strip + TEXNOPARK Hanging Sign
+        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(20, 0.1, 0.35), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbae6fd, emissiveIntensity: 1.8 }));
+        ledBar.position.set(0, 9.7, -1.2); g.add(ledBar);
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 0.14), new THREE.MeshBasicMaterial({ map: makeSignTex('TEXNOPARK · 086', '#020617', '#38bdf8') }));
+        sign.position.set(0, 8.3, -1.8); g.add(sign);
+
+        // Sculpted 81-765.5 "Moskva" Head Car + Gangway Bellows + 2nd Car
+        const train = new THREE.Group();
+        train.position.set(-1.5, 5.22, 1.85);
+        g.add(train);
+
+        const whiteBody = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.25, roughness: 0.22 });
+        const cyanRoof = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.35, roughness: 0.28 });
+        const blackMask = new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.5, roughness: 0.15 });
+        const winGlass = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0xfef08a, emissiveIntensity: 0.35, roughness: 0.08 });
+
+        // Aerodynamic Sloped Extruded Head Car Profile
+        const shape = new THREE.Shape();
+        shape.moveTo(-4.8, 0.2); shape.lineTo(4.6, 0.2); shape.lineTo(5.1, 1.0); shape.lineTo(4.45, 2.65); shape.lineTo(-4.8, 2.65); shape.closePath();
+        const headGeo = new THREE.ExtrudeGeometry(shape, { depth: 2.15, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 3 });
+        headGeo.translate(0, 0, -1.075);
+        const headCar = new THREE.Mesh(headGeo, whiteBody);
+        headCar.castShadow = true; train.add(headCar);
+
+        // Cyan Roof + AC Pods
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.22, 1.92), cyanRoof);
+        roof.position.set(-0.2, 2.78, 0); train.add(roof);
+        const acPod = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 1.4), darkSteel);
+        acPod.position.set(-1.2, 2.98, 0); train.add(acPod);
+
+        // Black Front Mask + Sloped Windshield + 5-Element Curved LED Headlights
+        const wind = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.25, 1.78), blackMask);
+        wind.position.set(4.82, 1.85, 0); wind.rotation.z = 0.36; train.add(wind);
+        const dest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 1.3), new THREE.MeshBasicMaterial({ map: makeSignTex('TEXNOPARK', '#020617', '#fbbf24') }));
+        dest.position.set(4.68, 2.42, 0); dest.rotation.z = 0.36; train.add(dest);
+
+        const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 2.8 });
+        [-0.86, 0.86].forEach(z => {
+          for (let k = 0; k < 5; k++) {
+            const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.1), hlMat);
+            led.position.set(5.04 - k * 0.06, 0.85 + k * 0.15, z); train.add(led);
+          }
+        });
+
+        // Side Flag Stripes + Doors + Green Status LEDs
+        [-1.16, 1.16].forEach(zSide => {
+          const s1 = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.12, 0.03), new THREE.MeshBasicMaterial({ color: 0x00b4d8 })); s1.position.set(-0.1, 0.92, zSide); train.add(s1);
+          const s2 = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.05, 0.03), new THREE.MeshBasicMaterial({ color: 0xef4444 })); s2.position.set(-0.1, 0.82, zSide); train.add(s2);
+          const s3 = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.12, 0.03), new THREE.MeshBasicMaterial({ color: 0x22c55e })); s3.position.set(-0.1, 0.72, zSide); train.add(s3);
+          for (let dx = -3.2; dx <= 2.2; dx += 2.6) {
+            const dWin = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 0.05), winGlass); dWin.position.set(dx, 1.72, zSide); train.add(dWin);
+            const dLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.65, 0.06), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.8 }));
+            dLed.position.set(dx + 0.65, 1.48, zSide); train.add(dLed);
+          }
+        });
+
+        // Gangway Bellows + 2nd Car Stub
+        const bellow = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.25, 1.88), blackMask);
+        bellow.position.set(-5.25, 1.45, 0); train.add(bellow);
+        const car2 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.45, 2.25), whiteBody);
+        car2.position.set(-8.4, 1.45, 0); train.add(car2);
+
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 6: HUMO ARENA (LAYERED FOLDED BIRD-WING ALUMINIUM SHELL)
+      // =========================================================================
+      function buildHumoHD() {
+        const g = new THREE.Group();
+        const silver = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.22 });
+        const darkAlu = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.75, roughness: 0.28 });
+        const glass = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.6 });
+        const mediaLed = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x818cf8, emissiveIntensity: 1.5 });
+
+        // Sweeping Feather Plaza Base
+        const plaza = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.8, 0.45, 48), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+        plaza.position.y = 0.22; g.add(plaza);
+
+        // Glass Foyer Drum
+        const foyer = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.6, 2.6, 40), glass);
+        foyer.scale.set(1.38, 1.0, 0.78); foyer.position.y = 1.7; g.add(foyer);
+
+        // Dynamic Panoramic Media-Facade LED Ribbon
+        const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(8.72, 8.45, 1.4, 48, 1, true), mediaLed);
+        ribbon.scale.set(1.38, 1.0, 0.78); ribbon.position.y = 3.2; g.add(ribbon);
+
+        // 3 Overlapping Sculpted Bird-Wing Aluminium Roof Shells
+        [
+          { y: 3.4, sx: 1.44, sy: 0.52, sz: 0.84, rotY: 0.0, mat: silver },
+          { y: 4.1, sx: 1.32, sy: 0.48, sz: 0.76, rotY: 0.14, mat: darkAlu },
+          { y: 4.7, sx: 1.15, sy: 0.42, sz: 0.68, rotY: -0.1, mat: silver }
+        ].forEach(w => {
+          const shell = new THREE.Mesh(new THREE.SphereGeometry(8.6, 40, 18, 0, Math.PI * 2, 0, Math.PI * 0.38), w.mat);
+          shell.scale.set(w.sx, w.sy, w.sz);
+          shell.position.y = w.y; shell.rotation.y = w.rotY; shell.castShadow = true; g.add(shell);
+        });
+
+        // Radiating Feather Ramps
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI * 2) / 6;
+          const ramp = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 1.1), silver);
+          ramp.position.set(Math.cos(a) * 11.2, 0.65, Math.sin(a) * 8.2);
+          ramp.rotation.y = -a + 0.3; g.add(ramp);
+        }
+
+        animHooks.push((dt, now) => {
+          mediaLed.emissive.setHSL((now * 0.00018) % 1, 0.92, 0.56);
+        });
+
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 7: MERCEDES-BENZ G63 AMG "GELIK" (ULTRA-DETAILED SCULPTED 3D SUV)
+      // =========================================================================
+      function buildGelikHD() {
+        const g = new THREE.Group();
+        const obsidian = new THREE.MeshStandardMaterial({ color: 0x0b0f19, metalness: 0.82, roughness: 0.18 });
+        const matteTrim = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+        const chrome = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.95, roughness: 0.1 });
+        const tintGlass = new THREE.MeshPhysicalMaterial({ color: 0x020617, roughness: 0.06, metalness: 0.85 });
+        const redCaliper = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.5, roughness: 0.3 });
+
+        // Main Sculpted Lower Chassis & Hood
+        const lower = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.65, 3.65), obsidian);
+        lower.position.set(0, 1.75, 0); lower.castShadow = true; g.add(lower);
+
+        // Raised Sculpted Hood + Side Hood Vents
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 3.1), obsidian);
+        hood.position.set(2.75, 2.66, 0); g.add(hood);
+
+        // Boxy Cabin + Sloped Windshield + Tinted Side Windows
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.8, 3.45), obsidian);
+        cabin.position.set(-1.3, 3.42, 0); cabin.castShadow = true; g.add(cabin);
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 3.1), tintGlass);
+        windshield.position.set(1.58, 3.38, 0); windshield.rotation.z = 0.22; g.add(windshield);
+        const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(4.9, 1.18, 3.52), tintGlass);
+        sideGlass.position.set(-1.35, 3.42, 0); g.add(sideGlass);
+
+        // Exposed Silver Door Hinges & Side Rubbing Strips
+        [-1.84, 1.84].forEach(z => {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.12, 0.08), chrome);
+          strip.position.set(0, 2.15, z); g.add(strip);
+          // Running boards + Twin Chrome Side-Exit AMG Exhausts
+          const board = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 0.45), chrome);
+          board.position.set(-0.2, 0.92, z * 1.06); g.add(board);
+          [-0.4, 0.15].forEach(ex => {
+            const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.45, 12), chrome);
+            pipe.rotation.x = Math.PI / 2; pipe.position.set(-1.5 + ex, 0.78, z * 1.1); g.add(pipe);
+          });
+          // Flared Wheel Arches
+          [-2.65, 2.65].forEach(wx => {
+            const arch = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.18, 8, 20, Math.PI), matteTrim);
+            arch.position.set(wx, 1.1, z); g.add(arch);
+          });
+          // Side Mirrors
+          const mir = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.34, 0.52), obsidian);
+          mir.position.set(1.1, 2.95, z * 1.12); g.add(mir);
+        });
+
+        // Front AMG Bumper + 12-Slat Panamericana Chrome Grille + Mercedes Star Ring
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 3.85), matteTrim);
+        bumper.position.set(4.42, 1.25, 0); g.add(bumper);
+        const grilleBg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.78, 1.95), new THREE.MeshStandardMaterial({ color: 0x020617 }));
+        grilleBg.position.set(4.32, 2.05, 0); g.add(grilleBg);
+        for (let gz = -0.88; gz <= 0.89; gz += 0.16) {
+          const slat = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.045), chrome);
+          slat.position.set(4.35, 2.05, gz); g.add(slat);
+        }
+        const starRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 8, 20), chrome);
+        starRing.rotation.y = Math.PI / 2; starRing.position.set(4.46, 2.05, 0); g.add(starRing);
+
+        // Signature Circular LED Halo Headlights + Hood Turn-Signal Pods
+        const haloMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 3.0 });
+        const ambMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.8 });
+        [-1.35, 1.35].forEach(z => {
+          const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 10, 24), haloMat);
+          halo.rotation.y = Math.PI / 2; halo.position.set(4.35, 2.05, z); g.add(halo);
+          const pod = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.22), ambMat);
+          pod.position.set(3.5, 2.75, z * 1.08); g.add(pod);
+        });
+
+        // Rear-Mounted Spare Wheel + Chrome Ring + LED Taillights
+        const spare = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.55, 28), obsidian);
+        spare.rotation.z = Math.PI / 2; spare.position.set(-4.58, 2.35, 0); g.add(spare);
+        const spRing = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.06, 10, 28), chrome);
+        spRing.rotation.y = Math.PI / 2; spRing.position.set(-4.86, 2.35, 0); g.add(spRing);
+
+        // 4 Detailed 5-Spoke AMG Alloy Wheels with Red Brake Calipers
+        const wheelGroups = [];
+        [[-2.65, -1.92], [-2.65, 1.92], [2.65, -1.92], [2.65, 1.92]].forEach(([wx, wz]) => {
+          const wg = new THREE.Group();
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.56, 24), new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.9 }));
+          tire.rotation.x = Math.PI / 2; tire.castShadow = true; wg.add(tire);
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.58, 20), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 }));
+          rim.rotation.x = Math.PI / 2; wg.add(rim);
+          for (let sp = 0; sp < 5; sp++) {
+            const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.1, 0.60), chrome);
+            spoke.rotation.z = (sp * Math.PI) / 5; wg.add(spoke);
+          }
+          const cal = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.35), redCaliper);
+          cal.position.set(0.28, 0.12, 0); wg.add(cal);
+          wg.position.set(wx, 1.0, wz);
+          g.add(wg);
+          wheelGroups.push(wg);
+        });
+
+        animHooks.push((dt) => {
+          wheelGroups.forEach(w => { w.rotation.z -= dt * 1.4; });
+        });
+
+        return g;
+      }
+
+      // =========================================================================
+      // MODEL 8: 50-FLOOR VIP GOLD TOWER + CARVED DARVOZA + SCULPTED HELICOPTER
+      // =========================================================================
+      function buildVipHomeHD() {
+        const g = new THREE.Group();
+        const gold = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.88, roughness: 0.18 });
+        const vipTex = makeCurtainWallTex(8, 16, '#090d16', '#fde047', '#ca8a04');
+        const towerMat = new THREE.MeshStandardMaterial({ map: vipTex, emissiveMap: vipTex, emissive: 0xfacc15, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.72 });
+
+        // Stone Courtyard Plot + Glowing Pool + Ornate Uzbek Darvoza
+        const plot = new THREE.Mesh(new THREE.BoxGeometry(14, 0.35, 14), new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.75 }));
+        plot.position.y = 0.17; plot.receiveShadow = true; g.add(plot);
+
+        const pool = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.2, 2.8), new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.75, roughness: 0.1 }));
+        pool.position.set(4.2, 0.36, 3.8); g.add(pool);
+
+        // Ornate Carved Darvoza Gate
+        const gateArch = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.55, 0.55), new THREE.MeshStandardMaterial({ color: 0xf5f0e1 }));
+        gateArch.position.set(0, 2.9, 6.7); g.add(gateArch);
+        [-1.65, 1.65].forEach(x => {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.9, 0.55), new THREE.MeshStandardMaterial({ color: 0xf5f0e1 }));
+          p.position.set(x, 1.6, 6.7); g.add(p);
+        });
+        const gDoor = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.3, 0.16), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 }));
+        gDoor.position.set(0, 1.4, 6.7); g.add(gDoor);
+
+        // 3-Stage Stepped Black & Gold Skyscraper + Exterior Gold Corner Columns
+        const s1 = new THREE.Mesh(new THREE.BoxGeometry(6.4, 10.5, 5.8), towerMat); s1.position.set(0, 5.5, -1.5); s1.castShadow = true; g.add(s1);
+        const s2 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 6.5, 4.8), towerMat); s2.position.set(0, 14.0, -1.5); s2.castShadow = true; g.add(s2);
+        const s3 = new THREE.Mesh(new THREE.BoxGeometry(4.0, 4.2, 3.8), towerMat); s3.position.set(0, 19.3, -1.5); s3.castShadow = true; g.add(s3);
+
+        [[-3.25, -4.45], [3.25, -4.45], [-3.25, 1.45], [3.25, 1.45]].forEach(([cx, cz]) => {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 10.8, 0.24), gold);
+          col.position.set(cx, 5.6, cz); g.add(col);
+        });
+
+        // Red Carpet + VIP Entrance Canopy
+        const carpet = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 4.2), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+        carpet.position.set(0, 0.36, 3.6); g.add(carpet);
+
+        // Rooftop Helipad + Sculpted Detailed Helicopter (Spinning Main + Tail Rotors!)
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 0.2, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        pad.position.set(0, 21.5, -1.5); g.add(pad);
+        const hRing = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.08, 8, 32), gold);
+        hRing.rotation.x = Math.PI / 2; hRing.position.set(0, 21.62, -1.5); g.add(hRing);
+
+        const heli = new THREE.Group();
+        heli.position.set(0, 21.65, -1.5); g.add(heli);
+        const hMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.2 });
+        const fus = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), hMat);
+        fus.scale.set(0.85, 0.72, 1.65); fus.position.y = 0.85; heli.add(fus);
+        const cock = new THREE.Mesh(new THREE.SphereGeometry(0.82, 14, 10), new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.08, metalness: 0.4 }));
+        cock.scale.set(0.82, 0.62, 1.1); cock.position.set(0, 0.92, 0.62); heli.add(cock);
+        const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 2.8, 10), hMat);
+        tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.92, -2.1); heli.add(tail);
+        const mainRotor = new THREE.Group(); mainRotor.position.set(0, 1.68, 0);
+        mainRotor.add(new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.05, 0.16), gold), new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 5.2), gold));
+        heli.add(mainRotor);
+        const tailRotor = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, 0.12), gold);
+        tailRotor.position.set(0.18, 0.96, -3.45); heli.add(tailRotor);
+
+        animHooks.push((dt) => {
+          mainRotor.rotation.y += dt * 16;
+          tailRotor.rotation.x += dt * 24;
+        });
+
+        g.scale.setScalar(0.82);
+        return g;
+      }
+
+      // Catalog
+      const MODELS = {
+        tvtower: { title: 'Toshkent Teleminorasi (375 m)', badge: 'STEEL LATTICE + KOINOT', desc: '3 ta qiya tayanch oyoq, po‘lat diagonal panjara karkasi, Koinot 2 qavatli oynavand kapsulasi, bayroq rangli balkon va dinamik tungi LED.', build: buildTVTowerHD, r: 28, y: 10 },
+        minor:   { title: 'Minor Masjidi (Oq Marmar)', badge: 'ARCHED COLONNADE', desc: 'Zinapoyali oq marmar stilobat, chuqur ravoqli arkadalar, naqshli peshtoq, 16 derazali baraban, firuza gumbaz va sherefali 2 minora.', build: buildMinorMosqueHD, r: 24, y: 6.5 },
+        nestone: { title: 'Nest One (51 Qavat, 266.5 m)', badge: 'CURTAIN-WALL GLASS', desc: 'Gala savdo podiumi, 3 qanotli osmono‘par shisha fasad, vertikal po‘lat qovurg‘alar, mis-olovrang qavat belbog‘lari va aviatsiya mayog‘i.', build: buildNestOneHD, r: 28, y: 10 },
+        chorsu:  { title: 'Chorsu Bozori (UNESCO 2026)', badge: '24-RIBBED DOME', desc: '24 ta bo‘rtma 3D qovurg‘ali firuza sopol mozaika gumbaz, oltin yorug‘lik fonari, ustunli baraban va atrofidagi 7 ta kichik gumbaz.', build: buildChorsuHD, r: 26, y: 5 },
+        metro:   { title: 'Halqa Metro Bekati + 81-765.5 Poyezd', badge: 'EXTRUDED AERODYNAMIC', desc: 'T-beton estakada, shpalli relslar, sariq 3-rels, egri shisha-po‘lat soyabon va qiyshiq old niqobli 5-LED farali zamonaviy Moskva poyezdi.', build: buildMetroHD, r: 24, y: 6 },
+        humo:    { title: 'Humo Arena (Muz Saroyi)', badge: 'FOLDED BIRD WINGS', desc: 'Humo qushining 3 qavatli ustma-ust yig‘ilgan alyuminiy qanotlari, patsimon kirish panduslari va jonli RGB media-fasad tasmasi.', build: buildHumoHD, r: 26, y: 4 },
+        gelik:   { title: 'Mercedes-Benz G63 AMG (Gelik)', badge: 'AUTOMOTIVE HD', desc: '12 qovurg‘ali xrom Panamericana panjara, yumaloq LED halo faralar, kapot burilish chiroqlari, 5-spitsali AMG disklar, qizil support va zaxira g‘ildirak.', build: buildGelikHD, r: 14, y: 2.2 },
+        viphome: { title: '50-Qavatli VIP Oltin Uy + Vertolyot', badge: 'LUXURY ARCHITECTURE', desc: 'O‘ymakor milliy darvoza, jimirlovchi hovuz, qizil gilam, tashqi oltin ustunli 3 pog‘onali osmono‘par va tomda parragi aylanuvchi vertolyot.', build: buildVipHomeHD, r: 28, y: 9.5 }
+      };
+
+      function loadModel(key) {
+        activeModelKey = key;
+        while (stageRoot.children.length > 0) stageRoot.remove(stageRoot.children[0]);
+        animHooks = [];
+        const item = MODELS[key];
+        const obj = item.build();
+        stageRoot.add(obj);
+
+        let meshCount = 0;
+        obj.traverse(ch => {
+          if (ch.isMesh) {
+            meshCount++;
+            if (ch.material && !Array.isArray(ch.material)) ch.material.wireframe = wireframeOn;
+          }
+        });
+
+        document.getElementById('modelTitle').textContent = item.title;
+        document.getElementById('modelBadge').textContent = item.badge;
+        document.getElementById('modelDesc').textContent = item.desc;
+        document.getElementById('partsCounter').textContent = `3D Detallar: ${meshCount} ta`;
+
+        cam.gRadius = item.r;
+        cam.gTarget.set(0, item.y, 0);
+        cam.gPhi = 1.12;
+
+        document.querySelectorAll('.model-btn').forEach(b => b.classList.toggle('active', b.dataset.model === key));
+      }
+
+      function applyLightPreset() {
+        if (lightPreset === 'studio') {
+          scene.background = new THREE.Color(0x070d1a);
+          scene.fog = new THREE.FogExp2(0x070d1a, 0.008);
+          hemi.intensity = 0.85; keyLight.intensity = 1.45; rimLight.intensity = 0.95;
+          document.getElementById('lightModeBtn').textContent = 'Studiya';
+        } else if (lightPreset === 'day') {
+          scene.background = new THREE.Color(0x7dd3fc);
+          scene.fog = new THREE.FogExp2(0x93c5fd, 0.005);
+          hemi.intensity = 1.1; keyLight.intensity = 1.65; rimLight.intensity = 0.35;
+          document.getElementById('lightModeBtn').textContent = 'Kunduz';
+        } else {
+          scene.background = new THREE.Color(0x03060d);
+          scene.fog = new THREE.FogExp2(0x03060d, 0.01);
+          hemi.intensity = 0.25; keyLight.intensity = 0.35; rimLight.intensity = 1.3;
+          document.getElementById('lightModeBtn').textContent = 'Tungi Neon';
+        }
+      }
+
+      // Controls
+      document.querySelectorAll('.model-btn').forEach(b => b.addEventListener('click', () => loadModel(b.dataset.model)));
+      document.getElementById('lightModeBtn').addEventListener('click', () => {
+        lightPreset = lightPreset === 'studio' ? 'day' : (lightPreset === 'day' ? 'night' : 'studio');
+        applyLightPreset();
+      });
+      document.getElementById('spinBtn').addEventListener('click', () => {
+        autoSpin = !autoSpin;
+        document.getElementById('spinBtn').classList.toggle('active', autoSpin);
+      });
+      document.getElementById('wireBtn').addEventListener('click', () => {
+        wireframeOn = !wireframeOn;
+        document.getElementById('wireBtn').classList.toggle('active', wireframeOn);
+        stageRoot.traverse(ch => { if (ch.isMesh && ch.material && !Array.isArray(ch.material)) ch.material.wireframe = wireframeOn; });
+      });
+      document.getElementById('renderShotBtn').addEventListener('click', () => {
+        renderer.render(scene, camera);
+        const a = document.createElement('a');
+        a.href = renderer.domElement.toDataURL('image/png');
+        a.download = `cityx_hd_${activeModelKey}.png`;
+        a.click();
+        showToast('HD 3D render PNG yuklab olindi!');
+      });
+
+      // Touch + Mouse Orbit & Zoom
+      let dragging = false, prevX = 0, prevY = 0;
+      container.addEventListener('pointerdown', e => { dragging = true; prevX = e.clientX; prevY = e.clientY; });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      window.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        cam.gTheta -= (e.clientX - prevX) * 0.008;
+        cam.gPhi = Math.max(0.24, Math.min(1.48, cam.gPhi - (e.clientY - prevY) * 0.008));
+        prevX = e.clientX; prevY = e.clientY;
+      });
+      container.addEventListener('wheel', e => {
+        e.preventDefault();
+        cam.gRadius = Math.max(6, Math.min(60, cam.gRadius + e.deltaY * 0.025));
+      }, { passive: false });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Main Loop
+      let lastT = performance.now();
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+        if (autoSpin && !dragging) cam.gTheta += dt * 0.35;
+        for (const fn of animHooks) fn(dt, now);
+
+        cam.theta += (cam.gTheta - cam.theta) * 0.1;
+        cam.phi += (cam.gPhi - cam.phi) * 0.1;
+        cam.radius += (cam.gRadius - cam.radius) * 0.1;
+        cam.target.lerp(cam.gTarget, 0.12);
+
+        camera.position.x = cam.target.x + cam.radius * Math.sin(cam.phi) * Math.sin(cam.theta);
+        camera.position.y = cam.target.y + cam.radius * Math.cos(cam.phi);
+        camera.position.z = cam.target.z + cam.radius * Math.sin(cam.phi) * Math.cos(cam.theta);
+        camera.lookAt(cam.target);
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      applyLightPreset();
+      loadModel('tvtower');
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

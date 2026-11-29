@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CityX — 3-Modul: Toshkent va O‘zbekiston 3D Mashhur Binolari</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #060b16; color: #f8fafc; user-select: none;
+    }
+    .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    #canvasWrap { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    #canvasWrap:active { cursor: grabbing; }
+    .glass {
+      background: rgba(9, 15, 29, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .asset-pill { transition: all 0.2s ease; white-space: nowrap; }
+    .asset-pill.active {
+      background: rgba(0, 229, 255, 0.22);
+      border-color: #00e5ff;
+      color: #e0f2fe;
+      box-shadow: 0 0 18px -5px rgba(0, 229, 255, 0.75);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .toast {
+      position: fixed; top: 72px; left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 60;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="canvasWrap"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto shadow-xl">
+      <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-display font-bold text-slate-950 text-xs shadow-lg shadow-cyan-500/30">X</div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="font-display font-bold tracking-wide text-sm text-white">City<span class="text-cyan-400">X</span></span>
+          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">3-MODUL · LANDMARKS</span>
+        </div>
+        <p id="clockStatus" class="text-[10px] text-slate-400 font-mono">🌅 O‘zbekiston 3D Ramzlari · 6 ta bino</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="toggleTimeBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-amber-300 flex items-center gap-1 transition shadow-lg">
+        <span id="timeIcon">🌅</span>
+        <span id="timeLabel">Avto kun/tun</span>
+      </button>
+      <button id="shareShotBtn" type="button" class="glass hover:bg-cyan-500/30 border-cyan-400/40 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-200 flex items-center gap-1 transition shadow-lg">
+        <span>📸</span>
+        <span class="hidden sm:inline">Rasm / Share</span>
+      </button>
+      <button id="resetCamBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 transition shadow-lg">↺</button>
+    </div>
+  </header>
+
+  <!-- Bottom Landmark Spec + Live Overbid Auction Bar -->
+  <footer class="fixed bottom-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-2 pointer-events-none max-w-5xl mx-auto">
+    <div class="glass rounded-2xl px-3.5 py-2.5 pointer-events-auto shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 id="specTitle" class="text-xs sm:text-sm font-bold text-white truncate">Toshkent va O‘zbekiston 3D Ansambli (6 ta mashhur bino)</h1>
+          <span id="specTag" class="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30">2026 YANGILIKLARI</span>
+        </div>
+        <p id="specDesc" class="text-[11px] text-slate-300 mt-0.5 leading-snug">Teleminora (375m), Minor masjidi, Nest One (266.5m), Chorsu (86m gumbaz), Humo Arena va Islom sivilizatsiyasi markazi (65m gumbaz).</p>
+      </div>
+
+      <!-- Live Owner & Overbid (+20%) Action -->
+      <div id="auctionBox" class="hidden items-center gap-2 shrink-0 bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-amber-400/30">
+        <div class="text-left">
+          <div id="ownerReadout" class="text-[10px] font-bold text-amber-300">👑 @cityx_vip</div>
+          <div id="priceReadout" class="text-[10px] font-mono text-slate-300">25 000 so‘m</div>
+        </div>
+        <button id="overbidBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10px] transition shadow">
+          ⚡ +20% Egallash
+        </button>
+      </div>
+    </div>
+
+    <div id="assetBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pointer-events-auto">
+      <button type="button" data-focus="all" class="asset-pill active glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🌆 Barcha binolar</button>
+      <button type="button" data-focus="tvtower" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🗼 Teleminora (375m)</button>
+      <button type="button" data-focus="minor" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🕌 Minor masjidi</button>
+      <button type="button" data-focus="nestone" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🏙️ Nest One (266m)</button>
+      <button type="button" data-focus="chorsu" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🔵 Chorsu bozori</button>
+      <button type="button" data-focus="humo" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🕊️ Humo Arena</button>
+      <button type="button" data-focus="cic" class="asset-pill glass px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200">🏛️ Islom Sivilizatsiyasi</button>
+    </div>
+  </footer>
+
+  <!-- Share Modal -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-4 sm:p-5 shadow-2xl border border-cyan-400/30 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white">📸 Rasm tayyor — ulashasizmi?</h2>
+          <p class="text-[11px] text-slate-400">CityX 3D Landmark kartasi</p>
+        </div>
+        <button id="closeShareModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold transition">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-900">
+        <img id="sharePreviewImg" alt="CityX landmark skrinshoti" class="w-full h-auto block max-h-[42vh] object-contain" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="nativeShareBtn" type="button" class="col-span-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition shadow-lg">
+          📲 Ulashish (Instagram / Telegram)
+        </button>
+        <button id="downloadShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs transition">📥 PNG Yuklab olish</button>
+        <button id="copyShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs transition">📋 Nusxalash</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast glass px-4 py-2 rounded-xl border border-cyan-400/50 text-xs font-semibold text-cyan-200 shadow-2xl"></div>
+
+  <script>
+    (function () {
+      const container = document.getElementById('canvasWrap');
+      const scene = new THREE.Scene();
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.3, 600);
+      const camState = {
+        theta: 0.55, phi: 1.05, radius: 74,
+        target: new THREE.Vector3(0, 7, 0),
+        goalTheta: 0.55, goalPhi: 1.05, goalRadius: 74,
+        goalTarget: new THREE.Vector3(0, 7, 0)
+      };
+
+      const appState = { timeMode: 'auto', cyclePhase: 0.14, activeFocus: 'all' };
+
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2400);
+      }
+
+      // Lights
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      sunLight.position.set(45, 70, 35);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 220;
+      sunLight.shadow.camera.left = -75;
+      sunLight.shadow.camera.right = 75;
+      sunLight.shadow.camera.top = 75;
+      sunLight.shadow.camera.bottom = -75;
+      scene.add(sunLight);
+
+      const nightEmissives = [];
+      const dynamicLedMats = [];
+
+      // Ground Park & Architectural Plaza
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(320, 320),
+        new THREE.MeshStandardMaterial({ color: 0x355e3b, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Stone ceremonial avenues linking all 6 landmarks
+      const plazaMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+      const centerPlaza = new THREE.Mesh(new THREE.CylinderGeometry(38, 39, 0.25, 48), plazaMat);
+      centerPlaza.position.y = 0.12;
+      centerPlaza.receiveShadow = true;
+      scene.add(centerPlaza);
+
+      // Decorative Anhor-inspired blue canal ring
+      const canalMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.15, metalness: 0.3 });
+      const canalRing = new THREE.Mesh(new THREE.RingGeometry(15, 17.5, 48), canalMat);
+      canalRing.rotation.x = -Math.PI / 2;
+      canalRing.position.y = 0.26;
+      scene.add(canalRing);
+
+      // Procedural Textures
+      function makeMosaicDomeTexture(baseHex, ribHex, goldHex) {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 256, 256);
+        for (let x = 0; x < 256; x += 16) {
+          ctx.fillStyle = ribHex;
+          ctx.fillRect(x, 0, 5, 256);
+        }
+        if (goldHex) {
+          ctx.strokeStyle = goldHex;
+          ctx.lineWidth = 3;
+          for (let y = 24; y < 256; y += 44) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeGlassTowerTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, 256, 512);
+        for (let y = 0; y < 512; y += 16) {
+          for (let x = 0; x < 256; x += 24) {
+            const lit = ((x * 5 + y * 3) % 7) !== 0;
+            ctx.fillStyle = lit ? '#7dd3fc' : '#0f172a';
+            ctx.fillRect(x + 3, y + 3, 18, 10);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      // =========================================================================
+      // 1. TOSHKENT TELEMINORASI (CENTERPIECE: 375m -> 37.5 units tall)
+      // =========================================================================
+      const tvTower = new THREE.Group();
+      let flagMesh = null;
+      {
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.32 });
+        const ledRingMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x00e5ff, emissiveIntensity: 0.7 });
+        dynamicLedMats.push(ledRingMat);
+
+        // Base rotunda
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 2.2, 24), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 }));
+        base.position.y = 1.1; base.castShadow = true; tvTower.add(base);
+
+        // 3 Inclined Conical Support Strut Legs (93m -> 9.3 units)
+        for (let i = 0; i < 3; i++) {
+          const ang = (i * Math.PI * 2) / 3;
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 10.6, 12), steelMat);
+          leg.position.set(Math.cos(ang) * 2.55, 5.0, Math.sin(ang) * 2.55);
+          leg.rotation.z = Math.cos(ang) * 0.34;
+          leg.rotation.x = -Math.sin(ang) * 0.34;
+          leg.castShadow = true;
+          tvTower.add(leg);
+        }
+
+        // Central cylindrical shaft + vertical lattice ribs
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.45, 22.5, 18), steelMat);
+        shaft.position.y = 11.25; shaft.castShadow = true; tvTower.add(shaft);
+
+        // Observation Deck & 2-level Koinot Restaurant Pods (~94-104m -> y=9.8..11.6)
+        const pod1 = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.35, 1.35, 24), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0xfef08a, emissiveIntensity: 0.25, roughness: 0.15 }));
+        nightEmissives.push({ mat: pod1.material, day: 0.2, night: 1.4 });
+        pod1.position.y = 10.4; tvTower.add(pod1);
+
+        // Flag-color ornamental ring (blue, white, green)
+        const ringBlue = new THREE.Mesh(new THREE.TorusGeometry(2.88, 0.14, 8, 32), new THREE.MeshBasicMaterial({ color: 0x00b4d8 }));
+        ringBlue.rotation.x = Math.PI / 2; ringBlue.position.y = 11.15; tvTower.add(ringBlue);
+        const ringGreen = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.14, 8, 32), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+        ringGreen.rotation.x = Math.PI / 2; ringGreen.position.y = 9.75; tvTower.add(ringGreen);
+
+        // Upper Technical Pod (~220m -> y=22.0)
+        const pod2 = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.45, 1.4, 20), steelMat);
+        pod2.position.y = 22.0; tvTower.add(pod2);
+        const ledBand = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.45, 20), ledRingMat);
+        ledBand.position.y = 22.0; tvTower.add(ledBand);
+
+        // Tapering Antenna Spire (223.5m -> 375m)
+        const spire1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 8.5, 14), steelMat);
+        spire1.position.y = 26.8; tvTower.add(spire1);
+        const spire2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.42, 6.8, 12), ledRingMat);
+        spire2.position.y = 34.1; tvTower.add(spire2);
+
+        // Uzbekistan Flag at 375m tip
+        const flagTex = (() => {
+          const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#0099b5'; ctx.fillRect(0, 0, 128, 20);
+          ctx.fillStyle = '#ce1126'; ctx.fillRect(0, 20, 128, 3);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 23, 128, 18);
+          ctx.fillStyle = '#ce1126'; ctx.fillRect(0, 41, 128, 3);
+          ctx.fillStyle = '#1eb53a'; ctx.fillRect(0, 44, 128, 20);
+          return new THREE.CanvasTexture(c);
+        })();
+        flagMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 1.3),
+          new THREE.MeshStandardMaterial({ map: flagTex, emissive: 0xffffff, emissiveIntensity: 0.35, side: THREE.DoubleSide })
+        );
+        flagMesh.position.set(1.35, 36.8, 0);
+        tvTower.add(flagMesh);
+      }
+      tvTower.position.set(0, 0.25, 0);
+      scene.add(tvTower);
+
+      // =========================================================================
+      // 2. MINOR MASJIDI (White Marble + Turquoise Dome + 2x 38m Minarets)
+      // =========================================================================
+      const minorMosque = new THREE.Group();
+      {
+        const whiteMarble = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.08 });
+        const turqDome = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.2, metalness: 0.25 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+
+        // Main 2-story white marble hall
+        const hall = new THREE.Mesh(new THREE.BoxGeometry(11, 4.4, 9.5), whiteMarble);
+        hall.position.y = 2.2; hall.castShadow = true; minorMosque.add(hall);
+
+        // Grand front Pishtaq (arched portal)
+        const pishtaq = new THREE.Mesh(new THREE.BoxGeometry(4.4, 6.2, 1.4), whiteMarble);
+        pishtaq.position.set(0, 3.1, 4.9); pishtaq.castShadow = true; minorMosque.add(pishtaq);
+        const archRecess = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 4.2, 0.3),
+          new THREE.MeshStandardMaterial({ color: 0x0369a1, emissive: 0x0284c7, emissiveIntensity: 0.15 })
+        );
+        nightEmissives.push({ mat: archRecess.material, day: 0.1, night: 0.9 });
+        archRecess.position.set(0, 2.3, 5.55); minorMosque.add(archRecess);
+
+        // Central Turquoise Dome on cylindrical drum
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 1.6, 24), whiteMarble);
+        drum.position.y = 5.1; minorMosque.add(drum);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(2.85, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), turqDome);
+        dome.position.y = 5.7; dome.castShadow = true; minorMosque.add(dome);
+        const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 1.4, 8), goldMat);
+        finial.position.y = 9.0; minorMosque.add(finial);
+
+        // Two 38m corner white marble minarets
+        [-6.2, 6.2].forEach(x => {
+          const min = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 10.5, 16), whiteMarble);
+          min.position.set(x, 5.25, 4.4); min.castShadow = true; minorMosque.add(min);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.3, 14), turqDome);
+          cap.position.set(x, 11.1, 4.4); minorMosque.add(cap);
+        });
+      }
+      minorMosque.position.set(-25, 0.25, -14);
+      minorMosque.rotation.y = 0.55;
+      scene.add(minorMosque);
+
+      // =========================================================================
+      // 3. NEST ONE (266.5m, 51 Floors — Tallest Skyscraper in Uzbekistan)
+      // =========================================================================
+      const nestOne = new THREE.Group();
+      {
+        const glassTex = makeGlassTowerTexture();
+        const towerMat = new THREE.MeshStandardMaterial({
+          map: glassTex, emissiveMap: glassTex, emissive: 0x38bdf8, emissiveIntensity: 0.2,
+          roughness: 0.15, metalness: 0.65
+        });
+        nightEmissives.push({ mat: towerMat, day: 0.18, night: 1.25 });
+
+        // Gala Retail Podium
+        const podium = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.2, 8.5), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 }));
+        podium.position.y = 1.1; podium.castShadow = true; nestOne.add(podium);
+
+        // Stepped 51-story tower shafts
+        const s1 = new THREE.Mesh(new THREE.BoxGeometry(5.8, 16.5, 4.8), towerMat);
+        s1.position.y = 2.2 + 8.25; s1.castShadow = true; nestOne.add(s1);
+        const s2 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 7.5, 4.0), towerMat);
+        s2.position.set(0.4, 2.2 + 16.5 + 3.75, 0); s2.castShadow = true; nestOne.add(s2);
+
+        // Signature orange-copper architectural accent bands & crown spire
+        const copper = new THREE.MeshStandardMaterial({ color: 0xea580c, metalness: 0.6, roughness: 0.3 });
+        const band = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.45, 5.0), copper);
+        band.position.y = 11.0; nestOne.add(band);
+
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.22, 4.5, 10), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85 }));
+        spire.position.set(0.4, 28.4, 0); nestOne.add(spire);
+      }
+      nestOne.position.set(25, 0.25, -14);
+      nestOne.rotation.y = -0.5;
+      scene.add(nestOne);
+
+      // =========================================================================
+      // 4. CHORSU BOZORI (86m Ribbed Turquoise Dome + 7 Surrounding Cupolas)
+      // =========================================================================
+      const chorsu = new THREE.Group();
+      {
+        const domeTex = makeMosaicDomeTexture('#0891b2', '#22d3ee', '#e0f2fe');
+        const domeMat = new THREE.MeshStandardMaterial({ map: domeTex, roughness: 0.28, metalness: 0.18 });
+        const concrete = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+
+        const podium = new THREE.Mesh(new THREE.CylinderGeometry(10.2, 10.6, 1.4, 32), concrete);
+        podium.position.y = 0.7; podium.castShadow = true; chorsu.add(podium);
+
+        // 86m Main Ribbed Hemisphere Dome
+        const mainDome = new THREE.Mesh(new THREE.SphereGeometry(6.4, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.5), domeMat);
+        mainDome.position.y = 1.4; mainDome.castShadow = true; chorsu.add(mainDome);
+
+        // Crown lantern on top of dome
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.9, 16), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6 }));
+        crown.position.y = 7.75; chorsu.add(crown);
+
+        // 7 Surrounding Smaller Rhizomatic Turquoise Cupolas
+        for (let i = 0; i < 7; i++) {
+          const ang = (i * Math.PI * 2) / 7;
+          const small = new THREE.Mesh(new THREE.SphereGeometry(1.75, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), domeMat);
+          small.position.set(Math.cos(ang) * 7.8, 1.4, Math.sin(ang) * 7.8);
+          small.castShadow = true;
+          chorsu.add(small);
+        }
+      }
+      chorsu.position.set(-25, 0.25, 14);
+      scene.add(chorsu);
+
+      // =========================================================================
+      // 5. HUMO ARENA (Folded Bird-Wing Aluminium Shell + Dynamic Night LED)
+      // =========================================================================
+      const humoArena = new THREE.Group();
+      {
+        const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.24 });
+        const ledBandMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x818cf8, emissiveIntensity: 0.7 });
+        dynamicLedMats.push(ledBandMat);
+
+        // Streamlined oval bird-wing shell
+        const wingBase = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 6.6, 3.6, 32), silverMat);
+        wingBase.scale.set(1.35, 1.0, 0.82);
+        wingBase.position.y = 1.8; wingBase.castShadow = true; humoArena.add(wingBase);
+
+        // Glowing panoramic media-facade LED ribbon wrapping the arena
+        const ledRibbon = new THREE.Mesh(new THREE.CylinderGeometry(7.32, 7.12, 1.25, 32, 1, true), ledBandMat);
+        ledRibbon.scale.set(1.35, 1.0, 0.82);
+        ledRibbon.position.y = 2.05; humoArena.add(ledRibbon);
+
+        // Swept roof cap
+        const roof = new THREE.Mesh(new THREE.SphereGeometry(7.2, 32, 14, 0, Math.PI * 2, 0, Math.PI * 0.35), silverMat);
+        roof.scale.set(1.35, 0.55, 0.82);
+        roof.position.y = 2.6; humoArena.add(roof);
+      }
+      humoArena.position.set(25, 0.25, 14);
+      humoArena.rotation.y = 0.45;
+      scene.add(humoArena);
+
+      // =========================================================================
+      // 6. ISLOM SIVILIZATSIYASI MARKAZI (2026 — 65m Blue & Gold Mosaic Dome)
+      // =========================================================================
+      const cic = new THREE.Group();
+      {
+        const creamStone = new THREE.MeshStandardMaterial({ color: 0xf5f0e1, roughness: 0.55 });
+        const cicDomeTex = makeMosaicDomeTexture('#0284c7', '#06b6d4', '#facc15');
+        const cicDomeMat = new THREE.MeshStandardMaterial({ map: cicDomeTex, roughness: 0.24, metalness: 0.3 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+
+        // Monumental symmetrical 3-story square block
+        const block = new THREE.Mesh(new THREE.BoxGeometry(14.5, 4.6, 14.5), creamStone);
+        block.position.y = 2.3; block.castShadow = true; cic.add(block);
+
+        // 4 Grand Regional Portals (Pishtaqs) on all 4 cardinal sides
+        [[0, 7.4, 0], [0, -7.4, Math.PI], [7.4, 0, Math.PI / 2], [-7.4, 0, -Math.PI / 2]].forEach(([px, pz, ry]) => {
+          const portal = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.8, 1.2), creamStone);
+          portal.position.set(px, 3.4, pz); portal.rotation.y = ry; portal.castShadow = true; cic.add(portal);
+          const arch = new THREE.Mesh(
+            new THREE.BoxGeometry(3.4, 4.6, 1.32),
+            new THREE.MeshStandardMaterial({ color: 0x0c4a6e, emissive: 0x0284c7, emissiveIntensity: 0.2 })
+          );
+          nightEmissives.push({ mat: arch.material, day: 0.15, night: 1.0 });
+          arch.position.set(px, 2.5, pz); arch.rotation.y = ry; cic.add(arch);
+        });
+
+        // 65m Central Blue-and-Gold Mosaic Drum & Dome
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 2.8, 28), cicDomeMat);
+        drum.position.y = 6.0; cic.add(drum);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(4.45, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.56), cicDomeMat);
+        dome.position.y = 7.2; dome.castShadow = true; cic.add(dome);
+        const goldRing = new THREE.Mesh(new THREE.TorusGeometry(4.28, 0.16, 8, 32), goldMat);
+        goldRing.rotation.x = Math.PI / 2; goldRing.position.y = 7.3; cic.add(goldRing);
+      }
+      cic.position.set(0, 0.25, -28);
+      scene.add(cic);
+
+      // Landmark Metadata + Interactive Overbid Auction State
+      const LANDMARKS = {
+        all: {
+          title: 'Toshkent va O‘zbekiston 3D Ansambli (6 ta mashhur bino)',
+          tag: '2026 YANGILIKLARI',
+          desc: 'Teleminora (375m), Minor masjidi, Nest One (266.5m), Chorsu (86m gumbaz), Humo Arena va Islom sivilizatsiyasi markazi (65m gumbaz).',
+          theta: 0.55, phi: 1.05, radius: 74, target: new THREE.Vector3(0, 7, 0), auction: false
+        },
+        tvtower: {
+          title: 'Toshkent Teleminorasi (375 m)',
+          tag: 'MARKAZIY RAMZ',
+          desc: '3 ta qiya tayanch oyoq, Koinot aylanuvchi restorani, bayroq rangli halqa, tungi dinamik LED va 375 m balandlikdagi bayroq.',
+          theta: 0.6, phi: 1.08, radius: 42, target: new THREE.Vector3(0, 16, 0),
+          auction: true, owner: '@sanjar.1040', price: 50000
+        },
+        minor: {
+          title: 'Minor Masjidi (Oq marmar va firuza gumbaz)',
+          tag: '2014 · 38M MINORA',
+          desc: 'Sof oq marmar 2 qavatli zal, 2 ta 38 m minora, naqshli peshtoq va silliq firuza gumbaz.',
+          theta: 0.45, phi: 1.15, radius: 24, target: new THREE.Vector3(-25, 4.5, -14),
+          auction: true, owner: '@wodmonvch', price: 35000
+        },
+        nestone: {
+          title: 'Nest One — O‘zbekistonning eng baland binosi',
+          tag: '266.5M · 51 QAVAT',
+          desc: 'Tashkent City’dagi 51 qavatli po‘lat-shisha osmono‘par bino, Gala podiumi va tungi vertikal yoritish.',
+          theta: -0.6, phi: 1.08, radius: 36, target: new THREE.Vector3(25, 13, -14),
+          auction: true, owner: '@ahmadov_ahror_', price: 45000
+        },
+        chorsu: {
+          title: 'Chorsu Bozori (UNESCO 2026)',
+          tag: '86M GUMBAZ + 7 KUPOLA',
+          desc: 'Qovurg‘ali firuza sopol mozaikali 86 m bosh gumbaz va uning atrofidagi 7 ta kichik gumbaz.',
+          theta: 0.6, phi: 1.05, radius: 24, target: new THREE.Vector3(-25, 3.5, 14),
+          auction: true, owner: '@nistranskiy_01', price: 30000
+        },
+        humo: {
+          title: 'Humo Arena (Novaverse’da YO‘Q!)',
+          tag: 'HUMO QANOTI · LED',
+          desc: 'Humo qushi qanotlari shaklidagi alyuminiy muz saroyi va tungi dinamik media-fasad.',
+          theta: -0.65, phi: 1.12, radius: 24, target: new THREE.Vector3(25, 3.2, 14),
+          auction: true, owner: 'Bo‘sh (Birinchi bo‘ling!)', price: 25000
+        },
+        cic: {
+          title: 'Islom Sivilizatsiyasi Markazi (2026)',
+          tag: '65M MOZAİKA GUMBAZ',
+          desc: '2026-yilda ochilgan 4 peshtoqli monumental majmua va ko‘k-oltin mozaikali 65 m markaziy gumbaz.',
+          theta: 0.45, phi: 1.08, radius: 30, target: new THREE.Vector3(0, 5.5, -28),
+          auction: true, owner: 'Bo‘sh (Birinchi bo‘ling!)', price: 60000
+        }
+      };
+
+      const auctionBox = document.getElementById('auctionBox');
+      const ownerReadout = document.getElementById('ownerReadout');
+      const priceReadout = document.getElementById('priceReadout');
+
+      function setFocus(key) {
+        const item = LANDMARKS[key] || LANDMARKS.all;
+        appState.activeFocus = key;
+        document.getElementById('specTitle').textContent = item.title;
+        document.getElementById('specTag').textContent = item.tag;
+        document.getElementById('specDesc').textContent = item.desc;
+
+        camState.goalTheta = item.theta;
+        camState.goalPhi = item.phi;
+        camState.goalRadius = item.radius;
+        camState.goalTarget.copy(item.target);
+
+        if (item.auction) {
+          auctionBox.classList.remove('hidden');
+          auctionBox.classList.add('flex');
+          ownerReadout.textContent = '👑 ' + item.owner;
+          priceReadout.textContent = item.price.toLocaleString('uz-UZ') + ' so‘m';
+        } else {
+          auctionBox.classList.add('hidden');
+          auctionBox.classList.remove('flex');
+        }
+
+        document.querySelectorAll('.asset-pill').forEach(b => b.classList.toggle('active', b.dataset.focus === key));
+      }
+
+      // Overbid (+20%) Interactive Demo
+      document.getElementById('overbidBtn').addEventListener('click', () => {
+        const item = LANDMARKS[appState.activeFocus];
+        if (!item || !item.auction) return;
+        const nextPrice = Math.round(item.price * 1.2 / 1000) * 1000;
+        item.owner = '@muu.student (Siz!)';
+        item.price = nextPrice;
+        ownerReadout.textContent = '👑 ' + item.owner;
+        priceReadout.textContent = item.price.toLocaleString('uz-UZ') + ' so‘m';
+        showToast(`Tabriklaymiz! ${item.title} sizning nomingizga o‘tdi (+20% auksion)!`);
+      });
+
+      // Smooth Day/Sunset/Night/Dawn
+      const cNoon = new THREE.Color(0x7dd3fc), cSunset = new THREE.Color(0xfb923c), cNight = new THREE.Color(0x050914), cDawn = new THREE.Color(0x818cf8);
+      const tmpSky = new THREE.Color();
+
+      function updateSmoothDayNight(dt, now) {
+        if (appState.timeMode === 'auto') {
+          appState.cyclePhase = (appState.cyclePhase + dt / 46) % 1;
+        } else {
+          const target = appState.timeMode === 'day' ? 0.05 : 0.50;
+          let diff = target - appState.cyclePhase;
+          if (diff > 0.5) diff -= 1; if (diff < -0.5) diff += 1;
+          appState.cyclePhase = (appState.cyclePhase + diff * Math.min(1, dt * 1.8) + 1) % 1;
+        }
+        const p = appState.cyclePhase;
+        const nightFactor = (1 - Math.cos(p * Math.PI * 2)) * 0.5;
+        if (p < 0.25) tmpSky.copy(cNoon).lerp(cSunset, p / 0.25);
+        else if (p < 0.5) tmpSky.copy(cSunset).lerp(cNight, (p - 0.25) / 0.25);
+        else if (p < 0.75) tmpSky.copy(cNight).lerp(cDawn, (p - 0.5) / 0.25);
+        else tmpSky.copy(cDawn).lerp(cNoon, (p - 0.75) / 0.25);
+
+        scene.background = tmpSky.clone();
+        if (!scene.fog) scene.fog = new THREE.FogExp2(tmpSky.getHex(), 0.0045);
+        scene.fog.color.copy(tmpSky);
+        sunLight.intensity = 1.38 * (1 - nightFactor * 0.82);
+        hemiLight.intensity = 0.88 * (1 - nightFactor * 0.72);
+
+        const glowMix = Math.pow(nightFactor, 1.3);
+        for (const item of nightEmissives) item.mat.emissiveIntensity = item.day + (item.night - item.day) * glowMix;
+
+        // Animated rainbow/cyan/gold LED color shift on TV Tower & Humo Arena
+        const hue = (now * 0.00012) % 1;
+        for (const m of dynamicLedMats) {
+          m.emissive.setHSL(hue, 0.9, 0.55);
+          m.emissiveIntensity = 0.45 + glowMix * 2.0;
+        }
+      }
+
+      // Orbit / Pan / Zoom
+      let dragging = false, prevX = 0, prevY = 0;
+      container.addEventListener('pointerdown', e => { dragging = true; prevX = e.clientX; prevY = e.clientY; });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      window.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        camState.goalTheta -= (e.clientX - prevX) * 0.007;
+        camState.goalPhi = Math.max(0.24, Math.min(1.44, camState.goalPhi - (e.clientY - prevY) * 0.007));
+        prevX = e.clientX; prevY = e.clientY;
+      });
+      container.addEventListener('wheel', e => {
+        e.preventDefault();
+        camState.goalRadius = Math.max(12, Math.min(125, camState.goalRadius + e.deltaY * 0.04));
+      }, { passive: false });
+
+      document.getElementById('toggleTimeBtn').addEventListener('click', () => {
+        if (appState.timeMode === 'auto') { appState.timeMode = 'night'; document.getElementById('timeIcon').textContent = '🌙'; document.getElementById('timeLabel').textContent = 'Tun (Silliq)'; }
+        else if (appState.timeMode === 'night') { appState.timeMode = 'day'; document.getElementById('timeIcon').textContent = '☀️'; document.getElementById('timeLabel').textContent = 'Kun (Silliq)'; }
+        else { appState.timeMode = 'auto'; document.getElementById('timeIcon').textContent = '🌅'; document.getElementById('timeLabel').textContent = 'Avto kun/tun'; }
+      });
+      document.getElementById('resetCamBtn').addEventListener('click', () => setFocus('all'));
+      document.querySelectorAll('.asset-pill').forEach(b => b.addEventListener('click', () => setFocus(b.dataset.focus)));
+
+      // Share Modal
+      const shareModal = document.getElementById('shareModal');
+      let shotDataUrl = '', shotBlob = null;
+      function captureAndShare() {
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const out = document.createElement('canvas');
+        const w = Math.min(1200, src.width), h = Math.round((src.height / src.width) * w);
+        out.width = w; out.height = h;
+        const ctx = out.getContext('2d');
+        ctx.drawImage(src, 0, 0, w, h);
+        const grad = ctx.createLinearGradient(0, h - 105, 0, h);
+        grad.addColorStop(0, 'rgba(5,9,20,0)'); grad.addColorStop(1, 'rgba(5,9,20,0.9)');
+        ctx.fillStyle = grad; ctx.fillRect(0, h - 105, w, 105);
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = `800 ${Math.round(w * 0.036)}px "Space Grotesk", Inter, sans-serif`;
+        ctx.fillText('CityX', 28, h - 42);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `600 ${Math.round(w * 0.018)}px Inter, sans-serif`;
+        ctx.fillText(`${document.getElementById('specTitle').textContent} · @cityx.uz`, 28, h - 18);
+        shotDataUrl = out.toDataURL('image/png');
+        document.getElementById('sharePreviewImg').src = shotDataUrl;
+        out.toBlob(b => { shotBlob = b; }, 'image/png');
+        shareModal.classList.remove('hidden'); shareModal.classList.add('flex');
+      }
+      document.getElementById('shareShotBtn').addEventListener('click', captureAndShare);
+      document.getElementById('closeShareModalBtn').addEventListener('click', () => { shareModal.classList.add('hidden'); shareModal.classList.remove('flex'); });
+      document.getElementById('downloadShotBtn').addEventListener('click', () => {
+        const a = document.createElement('a'); a.href = shotDataUrl; a.download = `cityx_${appState.activeFocus}.png`; a.click();
+        showToast('Rasm yuklab olindi!');
+      });
+      document.getElementById('nativeShareBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.share && shotBlob) {
+            const file = new File([shotBlob], 'cityx_landmark.png', { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: 'CityX 3D O‘zbekiston', text: 'CityX 3D mashhur binolari! @cityx.uz', files: [file] });
+              return;
+            }
+          }
+          const a = document.createElement('a'); a.href = shotDataUrl; a.download = 'cityx_landmark.png'; a.click();
+          showToast('Rasm saqlandi — Instagram Stories’ga joylang!');
+        } catch (e) {}
+      });
+      document.getElementById('copyShotBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && window.ClipboardItem && shotBlob) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': shotBlob })]);
+            showToast('Rasm nusxalandi!'); return;
+          }
+        } catch (e) {}
+        showToast('Yuklab olish tugmasidan foydalaning');
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      let lastTime = performance.now();
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        updateSmoothDayNight(dt, now);
+        if (flagMesh) flagMesh.rotation.y = Math.sin(now * 0.005) * 0.22;
+
+        camState.theta += (camState.goalTheta - camState.theta) * 0.09;
+        camState.phi += (camState.goalPhi - camState.phi) * 0.09;
+        camState.radius += (camState.goalRadius - camState.radius) * 0.09;
+        camState.target.lerp(camState.goalTarget, 0.1);
+
+        camera.position.x = camState.target.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+        camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+        camera.position.z = camState.target.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+        camera.lookAt(camState.target);
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      setFocus('all');
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

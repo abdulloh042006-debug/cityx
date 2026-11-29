@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CityX — 2-Modul: 1–50 Qavatli 3D Uylar Konstruktori</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #060b16;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    #canvasWrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvasWrap:active { cursor: grabbing; }
+    .glass {
+      background: rgba(9, 15, 29, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .chip-toggle {
+      transition: all 0.18s ease;
+    }
+    .chip-toggle.active {
+      background: rgba(0, 229, 255, 0.2);
+      border-color: #00e5ff;
+      color: #e0f2fe;
+    }
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 60;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+    #drawerBody {
+      transition: max-height 0.28s ease, opacity 0.22s ease;
+      overflow-y: auto;
+    }
+    #drawerBody.collapsed {
+      max-height: 0 !important;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvasWrap"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto shadow-xl">
+      <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-display font-bold text-slate-950 text-xs shadow-lg shadow-cyan-500/30">
+        X
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="font-display font-bold tracking-wide text-sm text-white">City<span class="text-cyan-400">X</span></span>
+          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">2-MODUL · UYLAR</span>
+        </div>
+        <p id="tierBadge" class="text-[10px] text-cyan-300 font-mono">🏡 Zamonaviy Hovli · 2 qavat</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="toggleTimeBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-amber-300 flex items-center gap-1 transition shadow-lg">
+        <span id="timeIcon">🌅</span>
+        <span id="timeLabel">Avto kun/tun</span>
+      </button>
+      <button id="shareShotBtn" type="button" class="glass hover:bg-cyan-500/30 border-cyan-400/40 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-200 flex items-center gap-1 transition shadow-lg">
+        <span>📸</span>
+        <span class="hidden sm:inline">Rasm / Share</span>
+      </button>
+      <button id="resetCamBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 transition shadow-lg">
+        ↺
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating 3D Owner Nameplate (Projected above roof) -->
+  <div id="ownerTag" class="fixed z-10 pointer-events-none px-3 py-1 rounded-full text-xs font-bold shadow-lg border transition-colors"
+    style="left:50%;top:18%;transform:translate(-50%,-50%);background:rgba(14,165,233,0.92);border-color:rgba(255,255,255,0.45);color:#fff;">
+    @muu.student (2)
+  </div>
+
+  <!-- Bottom-Right / Mobile-Bottom Collapsible House Builder Panel -->
+  <aside class="fixed bottom-2.5 left-2.5 right-2.5 sm:left-auto sm:right-3 sm:w-[360px] z-20 glass rounded-2xl shadow-2xl overflow-hidden">
+    <button id="drawerToggleBtn" type="button" class="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-white/5 transition">
+      <div class="flex items-center gap-2">
+        <span class="text-sm">🏗️</span>
+        <span class="text-xs sm:text-sm font-bold text-white">Mening uyim va hovlim</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="powerScore" class="text-[11px] font-mono text-amber-300 font-bold">⭐ 240 ball</span>
+        <span id="drawerChevron" class="text-xs text-slate-400">▼</span>
+      </div>
+    </button>
+
+    <div id="drawerBody" class="px-4 pb-3.5 pt-1 space-y-3 max-h-[54vh]">
+      <!-- Instagram Handle -->
+      <div class="flex gap-2 items-center">
+        <span class="text-xs text-slate-400 shrink-0">@</span>
+        <input id="nickInput" type="text" maxlength="20" value="muu.student"
+          class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs font-semibold text-white"
+          placeholder="instagram_nik" />
+      </div>
+
+      <!-- Floors Slider (1 to 50) + Quick Tier Buttons -->
+      <div>
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="text-slate-300 font-medium">Qavatlar soni</span>
+          <span id="floorsReadout" class="font-mono font-bold text-cyan-300">2 qavat</span>
+        </div>
+        <input id="floorsSlider" type="range" min="1" max="50" value="2" class="w-full accent-cyan-400 cursor-pointer" />
+        <div class="grid grid-cols-4 gap-1.5 mt-1.5">
+          <button type="button" data-floors="2" class="tier-preset py-1 rounded-lg text-[10px] font-semibold bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">2 · Hovli</button>
+          <button type="button" data-floors="10" class="tier-preset py-1 rounded-lg text-[10px] font-semibold bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">10 · Villa</button>
+          <button type="button" data-floors="25" class="tier-preset py-1 rounded-lg text-[10px] font-semibold bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">25 · Shisha</button>
+          <button type="button" data-floors="50" class="tier-preset py-1 rounded-lg text-[10px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 transition">50 · VIP 👑</button>
+        </div>
+      </div>
+
+      <!-- Courtyard & Luxury Elements -->
+      <div>
+        <div class="text-[11px] font-semibold text-slate-400 mb-1.5">Hovli va qo‘shimcha detallar</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-opt="pool" class="chip-toggle active px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-slate-300">🏊 Hovuz</button>
+          <button type="button" data-opt="fence" class="chip-toggle active px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-slate-300">🚪 Darvoza</button>
+          <button type="button" data-opt="trees" class="chip-toggle active px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-slate-300">🌳 Chinor</button>
+          <button type="button" data-opt="garage" class="chip-toggle active px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-slate-300">🚗 Garaj</button>
+          <button type="button" data-opt="heli" class="chip-toggle px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-slate-300">🚁 Vertolyot</button>
+          <button type="button" data-opt="pet" class="chip-toggle active px-2 py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-slate-300">🐶 Kuchukcha</button>
+        </div>
+      </div>
+
+      <!-- Car Selector (Garage) -->
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label for="carSelect" class="block text-[10px] text-slate-400 mb-1">Garajdagi mashina</label>
+          <select id="carSelect" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-white focus:border-cyan-400 focus:outline-none">
+            <option value="cobalt">🚘 Cobalt (Bepul)</option>
+            <option value="malibu" selected>🚗 Malibu XL (3 do‘st)</option>
+            <option value="gelik">🚙 Gelik G63 (VIP)</option>
+          </select>
+        </div>
+        <div>
+          <label for="petSelect" class="block text-[10px] text-slate-400 mb-1">Uy hayvoni</label>
+          <select id="petSelect" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-white focus:border-cyan-400 focus:outline-none">
+            <option value="dog" selected>🐶 Kuchukcha</option>
+            <option value="cat">🐱 Mushukcha</option>
+            <option value="none">Yo‘q</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Share Modal -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-4 sm:p-5 shadow-2xl border border-cyan-400/30 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white">📸 Uyingiz rasmi tayyor — ulashasizmi?</h2>
+          <p class="text-[11px] text-slate-400">CityX brend ramkasi bilan tayyorlandi</p>
+        </div>
+        <button id="closeShareModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold transition">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-900">
+        <img id="sharePreviewImg" alt="CityX uy skrinshoti" class="w-full h-auto block max-h-[42vh] object-contain" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="nativeShareBtn" type="button" class="col-span-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition shadow-lg">
+          📲 Ulashish (Instagram / Telegram / Do‘stlar)
+        </button>
+        <button id="downloadShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+          📥 Yuklab olish (PNG)
+        </button>
+        <button id="copyShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+          📋 Nusxalash
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast glass px-4 py-2 rounded-xl border border-cyan-400/50 text-xs font-semibold text-cyan-200 shadow-2xl"></div>
+
+  <script>
+    (function () {
+      const container = document.getElementById('canvasWrap');
+      const scene = new THREE.Scene();
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.2, 500);
+      const camState = {
+        theta: 0.65,
+        phi: 1.08,
+        radius: 26,
+        target: new THREE.Vector3(0, 3.5, 0),
+        goalTheta: 0.65,
+        goalPhi: 1.08,
+        goalRadius: 26,
+        goalTarget: new THREE.Vector3(0, 3.5, 0)
+      };
+
+      const houseState = {
+        nick: 'muu.student',
+        floors: 2,
+        pool: true,
+        fence: true,
+        trees: true,
+        garage: true,
+        heli: false,
+        pet: 'dog',
+        car: 'malibu',
+        timeMode: 'auto',
+        cyclePhase: 0.08
+      };
+
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      sunLight.position.set(26, 42, 24);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 5;
+      sunLight.shadow.camera.far = 160;
+      sunLight.shadow.camera.left = -45;
+      sunLight.shadow.camera.right = 45;
+      sunLight.shadow.camera.top = 75;
+      sunLight.shadow.camera.bottom = -35;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      let nightEmissives = [];
+      let animatedRotors = [];
+      let waterMesh = null;
+      let petGroup = null;
+      let roofTopY = 5;
+
+      // Ground & Neighborhood Base
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(240, 240),
+        new THREE.MeshStandardMaterial({ color: 0x3f6b47, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Front Street Asphalt
+      const street = new THREE.Mesh(
+        new THREE.PlaneGeometry(180, 9.5),
+        new THREE.MeshStandardMaterial({ color: 0x262b35, roughness: 0.88 })
+      );
+      street.rotation.x = -Math.PI / 2;
+      street.position.set(0, 0.03, 14.5);
+      street.receiveShadow = true;
+      scene.add(street);
+
+      // Dashed road centerline
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      for (let x = -70; x <= 70; x += 6) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.2), dashMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(x, 0.04, 14.5);
+        scene.add(dash);
+      }
+
+      // Courtyard Stone Plot (18 x 18m)
+      const plotBase = new THREE.Mesh(
+        new THREE.BoxGeometry(18.5, 0.26, 18.5),
+        new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.82 })
+      );
+      plotBase.position.set(0, 0.13, 0);
+      plotBase.receiveShadow = true;
+      scene.add(plotBase);
+
+      // Green lawn strip inside yard
+      const lawn = new THREE.Mesh(
+        new THREE.BoxGeometry(17.2, 0.06, 17.2),
+        new THREE.MeshStandardMaterial({ color: 0x4d7c4f, roughness: 0.9 })
+      );
+      lawn.position.set(0, 0.27, 0);
+      lawn.receiveShadow = true;
+      scene.add(lawn);
+
+      // Paved walkway from Darvoza to entrance
+      const walkway = new THREE.Mesh(
+        new THREE.BoxGeometry(2.8, 0.08, 7.6),
+        new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.75 })
+      );
+      walkway.position.set(0, 0.29, 5.4);
+      walkway.receiveShadow = true;
+      scene.add(walkway);
+
+      // Procedural Window Facade Texture (Warm random lit rooms at night!)
+      function makeWindowFacadeTexture(cols, rows, isGoldVip, isGlassModern) {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = isGoldVip ? '#0f172a' : (isGlassModern ? '#1e293b' : '#f1f5f9');
+        ctx.fillRect(0, 0, 256, 256);
+
+        const cw = 256 / cols, ch = 256 / rows;
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            const lit = ((r * 7 + col * 13) % 5) !== 0;
+            if (isGoldVip) {
+              ctx.fillStyle = lit ? '#fde047' : '#1e293b';
+            } else if (isGlassModern) {
+              ctx.fillStyle = lit ? '#bae6fd' : '#0f172a';
+            } else {
+              ctx.fillStyle = lit ? '#fef08a' : '#334155';
+            }
+            const padX = cw * 0.18, padY = ch * 0.2;
+            ctx.fillRect(col * cw + padX, r * ch + padY, cw - padX * 2, ch - padY * 2);
+            if (isGoldVip) {
+              ctx.strokeStyle = '#ca8a04';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(col * cw + padX, r * ch + padY, cw - padX * 2, ch - padY * 2);
+            }
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function makeHelipadTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(128, 128, 96, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.font = '900 120px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('H', 128, 134);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Dynamic House Container
+      const houseRoot = new THREE.Group();
+      scene.add(houseRoot);
+
+      function buildMiniCar(type) {
+        const g = new THREE.Group();
+        const isGelik = type === 'gelik';
+        const isMalibu = type === 'malibu';
+        const paint = new THREE.MeshStandardMaterial({
+          color: isGelik ? 0x111827 : (isMalibu ? 0x0f172a : 0xf8fafc),
+          metalness: isGelik || isMalibu ? 0.68 : 0.25,
+          roughness: 0.25
+        });
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(isGelik ? 1.55 : 1.45, isGelik ? 0.72 : 0.52, isGelik ? 3.5 : 3.7),
+          paint
+        );
+        body.position.y = 0.58;
+        body.castShadow = true;
+        g.add(body);
+        const cabin = new THREE.Mesh(
+          new THREE.BoxGeometry(isGelik ? 1.46 : 1.3, isGelik ? 0.66 : 0.45, isGelik ? 2.2 : 1.85),
+          paint
+        );
+        cabin.position.set(0, isGelik ? 1.24 : 1.02, isGelik ? -0.35 : -0.15);
+        cabin.castShadow = true;
+        g.add(cabin);
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(isGelik ? 1.5 : 1.34, isGelik ? 0.46 : 0.34, isGelik ? 2.08 : 1.75),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.8 })
+        );
+        win.position.copy(cabin.position);
+        g.add(win);
+        const fMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 0.6 });
+        nightEmissives.push({ mat: fMat, day: 0.4, night: 2.4 });
+        [-0.48, 0.48].forEach(x => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.08), fMat);
+          hl.position.set(x, 0.64, isGelik ? 1.76 : 1.86);
+          g.add(hl);
+        });
+        return g;
+      }
+
+      function buildHelicopter() {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.22 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.15, 2.7), bodyMat);
+        cabin.position.y = 1.05; cabin.castShadow = true; g.add(cabin);
+        const cockpit = new THREE.Mesh(
+          new THREE.BoxGeometry(1.42, 0.68, 0.95),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, metalness: 0.5 })
+        );
+        cockpit.position.set(0, 1.16, 1.18); g.add(cockpit);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 2.4), goldMat);
+        stripe.position.set(0, 0.85, -0.1); g.add(stripe);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 2.8), bodyMat);
+        tail.position.set(0, 1.15, -2.5); g.add(tail);
+        const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 0.55), goldMat);
+        tailFin.position.set(0, 1.45, -3.75); g.add(tailFin);
+        // Skids
+        [-0.78, 0.78].forEach(x => {
+          const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), goldMat);
+          skid.rotation.x = Math.PI / 2;
+          skid.position.set(x, 0.16, 0);
+          g.add(skid);
+        });
+        // Spinning Main Rotor
+        const rotorHub = new THREE.Group();
+        rotorHub.position.set(0, 1.78, 0);
+        const blade1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.05, 0.22), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 5.6), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        rotorHub.add(blade1, blade2);
+        g.add(rotorHub);
+        animatedRotors.push(rotorHub);
+        return g;
+      }
+
+      function buildPet(type) {
+        const g = new THREE.Group();
+        const col = type === 'dog' ? 0xb45309 : 0xe2e8f0;
+        const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.72), mat);
+        body.position.y = 0.34; body.castShadow = true; g.add(body);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.34), mat);
+        head.position.set(0, 0.56, 0.38); g.add(head);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 0.1), mat);
+        tail.position.set(0, 0.52, -0.38); tail.rotation.x = -0.5; g.add(tail);
+        return g;
+      }
+
+      function rebuildHouse() {
+        while (houseRoot.children.length > 0) houseRoot.remove(houseRoot.children[0]);
+        nightEmissives = [];
+        animatedRotors = [];
+        waterMesh = null;
+        petGroup = null;
+
+        const f = houseState.floors;
+        const isHovli = f <= 3;
+        const isPenthouse = f >= 4 && f <= 14;
+        const isGlassTower = f >= 15 && f <= 34;
+        const isVipGold = f >= 35;
+
+        // Tier label & score
+        let tierName = '🏡 Zamonaviy O‘zbek Hovlisi';
+        if (isPenthouse) tierName = '🏢 Premium Penthouse';
+        else if (isGlassTower) tierName = '🏙️ Tashkent City Shisha Minora';
+        else if (isVipGold) tierName = '👑 VIP Oltin Osmono‘par';
+
+        document.getElementById('tierBadge').textContent = `${tierName} · ${f} qavat`;
+        document.getElementById('floorsReadout').textContent = `${f} qavat`;
+
+        const score = f * 100 + (houseState.pool ? 150 : 0) + (houseState.heli ? 500 : 0) +
+          (houseState.garage ? (houseState.car === 'gelik' ? 600 : houseState.car === 'malibu' ? 300 : 120) : 0);
+        document.getElementById('powerScore').textContent = `⭐ ${score.toLocaleString('uz-UZ')} ball`;
+
+        // Update owner nameplate style
+        const tag = document.getElementById('ownerTag');
+        const cleanNick = (houseState.nick || 'muu.student').replace(/^@/, '');
+        tag.textContent = `${isVipGold ? '👑 ' : ''}@${cleanNick} (${f})`;
+        if (isVipGold) {
+          tag.style.background = 'linear-gradient(90deg, #ca8a04, #facc15, #ca8a04)';
+          tag.style.color = '#090d16';
+          tag.style.borderColor = '#fef08a';
+        } else {
+          tag.style.background = 'rgba(14, 165, 233, 0.92)';
+          tag.style.color = '#ffffff';
+          tag.style.borderColor = 'rgba(255, 255, 255, 0.45)';
+        }
+
+        // --- MAIN BUILDING ARCHITECTURE ---
+        const floorH = isHovli ? 2.1 : (isPenthouse ? 1.55 : 1.05);
+        const totalH = f * floorH;
+        const baseW = isHovli ? 7.6 : (isPenthouse ? 7.2 : 6.8);
+        const baseD = isHovli ? 6.4 : (isPenthouse ? 6.4 : 6.4);
+
+        const winTex = makeWindowFacadeTexture(isHovli ? 3 : 4, Math.max(2, Math.min(12, Math.ceil(f / 2))), isVipGold, isGlassTower);
+        const facadeMat = new THREE.MeshStandardMaterial({
+          map: winTex,
+          emissiveMap: winTex,
+          emissive: new THREE.Color(isVipGold ? 0xfacc15 : (isGlassTower ? 0x38bdf8 : 0xfef08a)),
+          emissiveIntensity: 0.2,
+          roughness: isGlassTower || isVipGold ? 0.18 : 0.55,
+          metalness: isGlassTower || isVipGold ? 0.55 : 0.1
+        });
+        nightEmissives.push({ mat: facadeMat, day: 0.15, night: 1.15 });
+
+        if (isHovli) {
+          // Tier 1: Warm Uzbek Modern Villa (1-3 floors) with pitched terracotta roof & balcony
+          const body = new THREE.Mesh(new THREE.BoxGeometry(baseW, totalH, baseD), facadeMat);
+          body.position.set(0, 0.3 + totalH / 2, -2.0);
+          body.castShadow = true; body.receiveShadow = true;
+          houseRoot.add(body);
+
+          // Pitched roof
+          const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(baseW * 0.76, 2.6, 4),
+            new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.75 })
+          );
+          roof.rotation.y = Math.PI / 4;
+          roof.position.set(0, 0.3 + totalH + 1.3, -2.0);
+          roof.castShadow = true;
+          houseRoot.add(roof);
+
+          // Entry porch & front door
+          const porch = new THREE.Mesh(
+            new THREE.BoxGeometry(2.6, 0.3, 1.4),
+            new THREE.MeshStandardMaterial({ color: 0xe7e5e4 })
+          );
+          porch.position.set(0, 0.45, 1.6);
+          houseRoot.add(porch);
+          const door = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 1.85, 0.12),
+            new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 })
+          );
+          door.position.set(0, 1.45, 1.22);
+          houseRoot.add(door);
+
+          roofTopY = 0.3 + totalH + 2.8;
+        } else {
+          // Tier 2-4: Stepped Architectural Tower (Penthouse / Glass Skyscraper / VIP Gold)
+          const seg1H = totalH * (isPenthouse ? 1.0 : 0.52);
+          const seg1 = new THREE.Mesh(new THREE.BoxGeometry(baseW, seg1H, baseD), facadeMat);
+          seg1.position.set(0, 0.3 + seg1H / 2, -2.0);
+          seg1.castShadow = true; seg1.receiveShadow = true;
+          houseRoot.add(seg1);
+
+          let curY = 0.3 + seg1H;
+          if (!isPenthouse) {
+            const seg2H = totalH * 0.30;
+            const seg2 = new THREE.Mesh(new THREE.BoxGeometry(baseW * 0.82, seg2H, baseD * 0.82), facadeMat);
+            seg2.position.set(0, curY + seg2H / 2, -2.0);
+            seg2.castShadow = true;
+            houseRoot.add(seg2);
+            curY += seg2H;
+
+            const seg3H = totalH * 0.18;
+            const seg3 = new THREE.Mesh(new THREE.BoxGeometry(baseW * 0.64, seg3H, baseD * 0.64), facadeMat);
+            seg3.position.set(0, curY + seg3H / 2, -2.0);
+            seg3.castShadow = true;
+            houseRoot.add(seg3);
+            curY += seg3H;
+          }
+
+          // Gold / Cyan Architectural Corner Trim Strips
+          const trimCol = isVipGold ? 0xfacc15 : 0x00e5ff;
+          const trimMat = new THREE.MeshStandardMaterial({ color: trimCol, emissive: trimCol, emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.2 });
+          nightEmissives.push({ mat: trimMat, day: 0.3, night: 1.8 });
+
+          const crown = new THREE.Mesh(new THREE.BoxGeometry((isPenthouse ? baseW : baseW * 0.64) + 0.35, 0.38, (isPenthouse ? baseD : baseD * 0.64) + 0.35), trimMat);
+          crown.position.set(0, curY + 0.18, -2.0);
+          houseRoot.add(crown);
+
+          // Red Carpet & VIP Glass Canopy Lobby at ground floor
+          const carpet = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 0.05, 3.2),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.8 })
+          );
+          carpet.position.set(0, 0.34, 2.8);
+          houseRoot.add(carpet);
+
+          const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 1.6), trimMat);
+          canopy.position.set(0, 2.3, 1.85);
+          houseRoot.add(canopy);
+
+          roofTopY = curY + 0.4;
+
+          // Helipad on Roof if Helicopter enabled (10+ floors)
+          if (houseState.heli && f >= 10) {
+            const pad = new THREE.Mesh(
+              new THREE.BoxGeometry(4.0, 0.16, 4.0),
+              new THREE.MeshStandardMaterial({ map: makeHelipadTexture(), roughness: 0.5 })
+            );
+            pad.position.set(0, roofTopY + 0.06, -2.0);
+            houseRoot.add(pad);
+            const heli = buildHelicopter();
+            heli.scale.setScalar(0.68);
+            heli.position.set(0, roofTopY + 0.15, -2.0);
+            houseRoot.add(heli);
+            roofTopY += 2.2;
+          }
+        }
+
+        // --- HELICOPTER IN YARD (when < 10 floors) ---
+        if (houseState.heli && f < 10) {
+          const pad = new THREE.Mesh(
+            new THREE.BoxGeometry(4.4, 0.12, 4.4),
+            new THREE.MeshStandardMaterial({ map: makeHelipadTexture(), roughness: 0.5 })
+          );
+          pad.position.set(-5.6, 0.34, -4.8);
+          houseRoot.add(pad);
+          const heli = buildHelicopter();
+          heli.scale.setScalar(0.62);
+          heli.position.set(-5.6, 0.42, -4.8);
+          houseRoot.add(heli);
+        }
+
+        // --- SWIMMING POOL (Animated rippling water + night LED glow) ---
+        if (houseState.pool) {
+          const rim = new THREE.Mesh(
+            new THREE.BoxGeometry(4.8, 0.24, 3.2),
+            new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 })
+          );
+          rim.position.set(5.4, 0.36, 4.2);
+          houseRoot.add(rim);
+          const waterMat = new THREE.MeshStandardMaterial({
+            color: 0x06b6d4,
+            emissive: 0x0891b2,
+            emissiveIntensity: 0.25,
+            roughness: 0.12,
+            metalness: 0.25
+          });
+          nightEmissives.push({ mat: waterMat, day: 0.2, night: 1.5 });
+          waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.6), waterMat);
+          waterMesh.rotation.x = -Math.PI / 2;
+          waterMesh.position.set(5.4, 0.49, 4.2);
+          houseRoot.add(waterMesh);
+        }
+
+        // --- GARAGE + CAR (Cobalt / Malibu XL / Gelik G63) ---
+        if (houseState.garage) {
+          const gBox = new THREE.Mesh(
+            new THREE.BoxGeometry(4.2, 2.5, 4.6),
+            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
+          );
+          gBox.position.set(-5.6, 1.52, 3.6);
+          gBox.castShadow = true;
+          houseRoot.add(gBox);
+          const gDoor = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 2.0, 0.1),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5 })
+          );
+          gDoor.position.set(-5.6, 1.28, 5.92);
+          houseRoot.add(gDoor);
+
+          const car = buildMiniCar(houseState.car);
+          car.position.set(-5.6, 0.28, 7.6);
+          houseRoot.add(car);
+        }
+
+        // --- UZBEK MAHALLA DARVOZA (ORNATE CARVED GATE) & FENCE ---
+        if (houseState.fence) {
+          const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
+          const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
+          const goldTrim = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.3 });
+
+          // Back, Left, Right perimeter walls
+          const backW = new THREE.Mesh(new THREE.BoxGeometry(18.2, 1.6, 0.35), wallMat);
+          backW.position.set(0, 1.05, -9.0); houseRoot.add(backW);
+          const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 18.2), wallMat);
+          leftW.position.set(-9.0, 1.05, 0); houseRoot.add(leftW);
+          const rightW = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.6, 18.2), wallMat);
+          rightW.position.set(9.0, 1.05, 0); houseRoot.add(rightW);
+
+          // Front walls leaving center opening for Ornate Darvoza
+          [-5.6, 5.6].forEach(x => {
+            const fw = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.6, 0.35), wallMat);
+            fw.position.set(x, 1.05, 9.0); houseRoot.add(fw);
+          });
+
+          // Ornate Uzbek Darvoza Arch + Carved Double Doors
+          const archTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.65, 0.55), wallMat);
+          archTop.position.set(0, 3.1, 9.0); houseRoot.add(archTop);
+          [-2.0, 2.0].forEach(x => {
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.2, 0.55), wallMat);
+            pillar.position.set(x, 1.8, 9.0); houseRoot.add(pillar);
+          });
+          const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 0.16), woodMat);
+          gateDoor.position.set(0, 1.5, 9.0); houseRoot.add(gateDoor);
+          const gateGold = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 0.2), goldTrim);
+          gateGold.position.set(0, 2.2, 9.0); houseRoot.add(gateGold);
+        }
+
+        // --- CHINOR TREES ---
+        if (houseState.trees) {
+          [[6.6, -5.8], [-7.0, -7.2], [7.2, 7.2]].forEach(([tx, tz]) => {
+            const tg = new THREE.Group();
+            const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 2.1, 7), new THREE.MeshStandardMaterial({ color: 0x5c4033 }));
+            tr.position.y = 1.05; tr.castShadow = true; tg.add(tr);
+            const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(1.35, 1), new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.85 }));
+            cr.position.y = 2.8; cr.castShadow = true; tg.add(cr);
+            tg.position.set(tx, 0.28, tz);
+            houseRoot.add(tg);
+          });
+        }
+
+        // --- ANIMATED PET ---
+        if (houseState.pet !== 'none') {
+          petGroup = buildPet(houseState.pet);
+          petGroup.position.set(2.5, 0.28, 5.2);
+          houseRoot.add(petGroup);
+        }
+
+        // Smoothly adjust camera zoom to frame taller towers cleanly
+        camState.goalTarget.set(0, Math.min(26, roofTopY * 0.45 + 1.2), 0);
+        camState.goalRadius = Math.max(22, Math.min(68, 20 + roofTopY * 0.92));
+      }
+
+      // Smooth Day -> Sunset -> Night -> Dawn Lighting
+      const cNoon = new THREE.Color(0x7dd3fc), cSunset = new THREE.Color(0xfb923c), cNight = new THREE.Color(0x050914), cDawn = new THREE.Color(0x818cf8);
+      const tmpSky = new THREE.Color();
+
+      function updateSmoothDayNight(dt) {
+        if (houseState.timeMode === 'auto') {
+          houseState.cyclePhase = (houseState.cyclePhase + dt / 48) % 1;
+        } else {
+          const target = houseState.timeMode === 'day' ? 0.05 : 0.50;
+          let diff = target - houseState.cyclePhase;
+          if (diff > 0.5) diff -= 1;
+          if (diff < -0.5) diff += 1;
+          houseState.cyclePhase = (houseState.cyclePhase + diff * Math.min(1, dt * 1.8) + 1) % 1;
+        }
+        const p = houseState.cyclePhase;
+        const nightFactor = (1 - Math.cos(p * Math.PI * 2)) * 0.5;
+        if (p < 0.25) tmpSky.copy(cNoon).lerp(cSunset, p / 0.25);
+        else if (p < 0.5) tmpSky.copy(cSunset).lerp(cNight, (p - 0.25) / 0.25);
+        else if (p < 0.75) tmpSky.copy(cNight).lerp(cDawn, (p - 0.5) / 0.25);
+        else tmpSky.copy(cDawn).lerp(cNoon, (p - 0.75) / 0.25);
+
+        scene.background = tmpSky.clone();
+        if (!scene.fog) scene.fog = new THREE.FogExp2(tmpSky.getHex(), 0.006);
+        scene.fog.color.copy(tmpSky);
+        sunLight.intensity = 1.38 * (1 - nightFactor * 0.82);
+        hemiLight.intensity = 0.88 * (1 - nightFactor * 0.72);
+        const glowMix = Math.pow(nightFactor, 1.35);
+        for (const item of nightEmissives) item.mat.emissiveIntensity = item.day + (item.night - item.day) * glowMix;
+      }
+
+      // Orbit Controls
+      let dragging = false, prevX = 0, prevY = 0;
+      container.addEventListener('pointerdown', e => { dragging = true; prevX = e.clientX; prevY = e.clientY; });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      window.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        camState.goalTheta -= (e.clientX - prevX) * 0.007;
+        camState.goalPhi = Math.max(0.28, Math.min(1.44, camState.goalPhi - (e.clientY - prevY) * 0.007));
+        prevX = e.clientX; prevY = e.clientY;
+      });
+      container.addEventListener('wheel', e => {
+        e.preventDefault();
+        camState.goalRadius = Math.max(10, Math.min(95, camState.goalRadius + e.deltaY * 0.03));
+      }, { passive: false });
+
+      // UI Bindings
+      const drawerBody = document.getElementById('drawerBody');
+      const drawerChevron = document.getElementById('drawerChevron');
+      document.getElementById('drawerToggleBtn').addEventListener('click', () => {
+        const collapsed = drawerBody.classList.toggle('collapsed');
+        drawerChevron.textContent = collapsed ? '▲' : '▼';
+      });
+
+      document.getElementById('nickInput').addEventListener('input', e => {
+        houseState.nick = e.target.value || 'muu.student';
+        rebuildHouse();
+      });
+
+      const floorsSlider = document.getElementById('floorsSlider');
+      floorsSlider.addEventListener('input', e => {
+        houseState.floors = Number(e.target.value);
+        rebuildHouse();
+      });
+
+      document.querySelectorAll('.tier-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          houseState.floors = Number(btn.dataset.floors);
+          floorsSlider.value = houseState.floors;
+          if (houseState.floors >= 50) houseState.heli = true;
+          document.querySelectorAll('.chip-toggle[data-opt="heli"]').forEach(c => c.classList.toggle('active', houseState.heli));
+          rebuildHouse();
+        });
+      });
+
+      document.querySelectorAll('.chip-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const opt = btn.dataset.opt;
+          if (opt === 'pet') {
+            houseState.pet = houseState.pet === 'none' ? 'dog' : 'none';
+            document.getElementById('petSelect').value = houseState.pet;
+            btn.classList.toggle('active', houseState.pet !== 'none');
+          } else {
+            houseState[opt] = !houseState[opt];
+            btn.classList.toggle('active', houseState[opt]);
+          }
+          rebuildHouse();
+        });
+      });
+
+      document.getElementById('carSelect').addEventListener('change', e => {
+        houseState.car = e.target.value;
+        houseState.garage = true;
+        document.querySelector('.chip-toggle[data-opt="garage"]').classList.add('active');
+        rebuildHouse();
+      });
+
+      document.getElementById('petSelect').addEventListener('change', e => {
+        houseState.pet = e.target.value;
+        document.querySelector('.chip-toggle[data-opt="pet"]').classList.toggle('active', houseState.pet !== 'none');
+        rebuildHouse();
+      });
+
+      document.getElementById('toggleTimeBtn').addEventListener('click', () => {
+        if (houseState.timeMode === 'auto') {
+          houseState.timeMode = 'night';
+          document.getElementById('timeIcon').textContent = '🌙';
+          document.getElementById('timeLabel').textContent = 'Tun (Silliq)';
+        } else if (houseState.timeMode === 'night') {
+          houseState.timeMode = 'day';
+          document.getElementById('timeIcon').textContent = '☀️';
+          document.getElementById('timeLabel').textContent = 'Kun (Silliq)';
+        } else {
+          houseState.timeMode = 'auto';
+          document.getElementById('timeIcon').textContent = '🌅';
+          document.getElementById('timeLabel').textContent = 'Avto kun/tun';
+        }
+      });
+
+      document.getElementById('resetCamBtn').addEventListener('click', () => {
+        camState.goalTheta = 0.65; camState.goalPhi = 1.08;
+        rebuildHouse();
+      });
+
+      // Branded Screenshot & Share Modal
+      const shareModal = document.getElementById('shareModal');
+      let shotDataUrl = '', shotBlob = null;
+      function captureAndShare() {
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const out = document.createElement('canvas');
+        const w = Math.min(1200, src.width), h = Math.round((src.height / src.width) * w);
+        out.width = w; out.height = h;
+        const ctx = out.getContext('2d');
+        ctx.drawImage(src, 0, 0, w, h);
+        const grad = ctx.createLinearGradient(0, h - 105, 0, h);
+        grad.addColorStop(0, 'rgba(5,9,20,0)'); grad.addColorStop(1, 'rgba(5,9,20,0.9)');
+        ctx.fillStyle = grad; ctx.fillRect(0, h - 105, w, 105);
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = `800 ${Math.round(w * 0.036)}px "Space Grotesk", Inter, sans-serif`;
+        ctx.fillText('CityX', 28, h - 42);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `600 ${Math.round(w * 0.018)}px Inter, sans-serif`;
+        ctx.fillText(`@${houseState.nick.replace(/^@/, '')} · ${houseState.floors} qavatli uy · @cityx.uz`, 28, h - 18);
+        shotDataUrl = out.toDataURL('image/png');
+        document.getElementById('sharePreviewImg').src = shotDataUrl;
+        out.toBlob(b => { shotBlob = b; }, 'image/png');
+        shareModal.classList.remove('hidden'); shareModal.classList.add('flex');
+      }
+      document.getElementById('shareShotBtn').addEventListener('click', captureAndShare);
+      document.getElementById('closeShareModalBtn').addEventListener('click', () => {
+        shareModal.classList.add('hidden'); shareModal.classList.remove('flex');
+      });
+      document.getElementById('downloadShotBtn').addEventListener('click', () => {
+        const a = document.createElement('a'); a.href = shotDataUrl; a.download = `cityx_uy_${houseState.floors}qavat.png`; a.click();
+        showToast('Rasm yuklab olindi!');
+      });
+      document.getElementById('nativeShareBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.share && shotBlob) {
+            const file = new File([shotBlob], 'cityx_uy.png', { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: 'CityX 3D Uyim', text: `Mening ${houseState.floors} qavatli uyim! @cityx.uz`, files: [file] });
+              return;
+            }
+          }
+          const a = document.createElement('a'); a.href = shotDataUrl; a.download = 'cityx_uy.png'; a.click();
+          showToast('Rasm saqlandi — Instagram Stories’ga joylang!');
+        } catch (e) {}
+      });
+      document.getElementById('copyShotBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && window.ClipboardItem && shotBlob) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': shotBlob })]);
+            showToast('Rasm buferga nusxalandi!'); return;
+          }
+        } catch (e) {}
+        showToast('Yuklab olish tugmasidan foydalaning');
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Animation Loop
+      let lastTime = performance.now();
+      const ownerTagEl = document.getElementById('ownerTag');
+      const projVec = new THREE.Vector3();
+
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        updateSmoothDayNight(dt);
+
+        // Spin helicopter rotors
+        for (const r of animatedRotors) r.rotation.y += dt * 16;
+
+        // Subtle pool shimmer
+        if (waterMesh) {
+          waterMesh.position.y = 0.48 + Math.sin(now * 0.004) * 0.025;
+        }
+
+        // Pet playful stroll around yard
+        if (petGroup) {
+          const t = now * 0.0009;
+          petGroup.position.x = 2.6 + Math.cos(t) * 1.6;
+          petGroup.position.z = 5.4 + Math.sin(t) * 1.2;
+          petGroup.rotation.y = -t;
+        }
+
+        camState.theta += (camState.goalTheta - camState.theta) * 0.1;
+        camState.phi += (camState.goalPhi - camState.phi) * 0.1;
+        camState.radius += (camState.goalRadius - camState.radius) * 0.1;
+        camState.target.lerp(camState.goalTarget, 0.12);
+
+        camera.position.x = camState.target.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+        camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+        camera.position.z = camState.target.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+        camera.lookAt(camState.target);
+
+        // Project 3D floating owner nameplate above roof
+        projVec.set(0, roofTopY + 1.6, -2.0).project(camera);
+        if (projVec.z < 1) {
+          ownerTagEl.style.display = 'block';
+          ownerTagEl.style.left = `${(projVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+          ownerTagEl.style.top = `${(-projVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+        } else {
+          ownerTagEl.style.display = 'none';
+        }
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      rebuildHouse();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

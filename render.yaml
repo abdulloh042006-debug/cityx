@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: cityx-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r apps/api/requirements.txt
+    startCommand: uvicorn apps.api.main:create_app --factory --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: CITYX_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: CITYX_SIGNING_SECRET
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: BOT_USERNAME
+        value: cityx_bot
+      - key: MINIAPP_SHORT_NAME
+        value: app
+      - key: CITYX_WEB_URL
+        sync: false
+      - key: WEBHOOK_URL
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: CITYX_ADMIN_TELEGRAM_IDS
+        sync: false
+      - key: CITYX_PAYMENT_VISA_ENABLED
+        value: "true"
+      - key: CITYX_PAYMENT_VISA_BANK_NAME
+        value: "Uzum Bank"
+      - key: CITYX_PAYMENT_VISA_NETWORK
+        value: "Visa"
+      - key: CITYX_PAYMENT_VISA_CARD_NUMBER
+        sync: false
+      - key: CITYX_PAYMENT_VISA_RECIPIENT
+        value: "Abdullox Arslonov"
+      - key: CITYX_PAYMENT_UZCARD_ENABLED
+        value: "true"
+      - key: CITYX_PAYMENT_UZCARD_BANK_NAME
+        value: ""
+      - key: CITYX_PAYMENT_UZCARD_NETWORK
+        value: "Uzcard"
+      - key: CITYX_PAYMENT_UZCARD_CARD_NUMBER
+        sync: false
+      - key: CITYX_PAYMENT_UZCARD_RECIPIENT
+        value: "Arslonov Abdulloh"

@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CityX — O‘zbekiston 3D Virtual Shahar</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #050914; color: #f8fafc; user-select: none;
+      -webkit-user-select: none;
+    }
+    .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    #canvasWrap { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    #canvasWrap:active { cursor: grabbing; }
+    .glass {
+      background: rgba(9, 15, 29, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .nav-btn.active, .chip-toggle.active, .ctrl-btn.active {
+      background: rgba(0, 229, 255, 0.24);
+      border-color: #00e5ff;
+      color: #e0f2fe;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .toast {
+      position: fixed; top: 74px; left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      opacity: 0; pointer-events: none; transition: all 0.25s ease; z-index: 70;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    @keyframes skyGlow {
+      0%, 100% { text-shadow: 0 0 12px #facc15, 0 0 28px #f59e0b; transform: translate(-50%, 0) scale(1); }
+      50% { text-shadow: 0 0 22px #fef08a, 0 0 42px #ec4899; transform: translate(-50%, -4px) scale(1.04); }
+    }
+    .sky-banner { animation: skyGlow 2.4s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+  <div id="canvasWrap"></div>
+
+  <!-- Sky Firework Message Banner -->
+  <div id="skyBanner" class="fixed top-20 left-1/2 z-10 hidden pointer-events-none text-center sky-banner px-4 py-1.5 rounded-full bg-slate-950/60 border border-amber-400/50">
+    <div id="skyBannerText" class="font-display font-bold text-base sm:text-xl text-amber-300 tracking-wide">🎆 Tug‘ilgan kuning muborak!</div>
+    <div id="skyBannerAuthor" class="text-[10px] font-mono text-cyan-300">👑 @muu.student · 1 kun yonib turadi</div>
+  </div>
+
+  <!-- Top Mobile-First HUD -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto shadow-xl">
+      <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-display font-bold text-slate-950 text-xs shadow-lg shadow-cyan-500/30">X</div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="font-display font-bold tracking-wide text-sm text-white">City<span class="text-cyan-400">X</span></span>
+          <span id="objCountBadge" class="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">1 248 OBYEKT</span>
+        </div>
+        <p id="clockStatus" class="text-[10px] text-slate-400 font-mono">🌅 14:20 · 🟢 Onlayn: 42</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="toggleTimeBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-amber-300 flex items-center gap-1 transition shadow-lg">
+        <span id="timeIcon">🌅</span>
+        <span id="timeLabel" class="hidden sm:inline">Avto kun/tun</span>
+      </button>
+      <button id="shareShotBtn" type="button" class="glass hover:bg-cyan-500/30 border-cyan-400/40 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-200 flex items-center gap-1 transition shadow-lg">
+        <span>📸</span>
+        <span class="hidden sm:inline">Stories</span>
+      </button>
+      <button id="homeFlyBtn" type="button" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 transition shadow-lg" title="Mening uyimga uchish">
+        🏠
+      </button>
+    </div>
+  </header>
+
+  <!-- Right-Side Map Navigation Controls (Mobile & Desktop Friendly) -->
+  <div class="fixed right-2.5 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5 pointer-events-auto">
+    <button id="zoomInBtn" type="button" class="ctrl-btn glass w-10 h-10 rounded-xl text-base font-bold text-white hover:bg-slate-800 flex items-center justify-center shadow-lg" title="Yaqinlashtirish">+</button>
+    <button id="zoomOutBtn" type="button" class="ctrl-btn glass w-10 h-10 rounded-xl text-base font-bold text-white hover:bg-slate-800 flex items-center justify-center shadow-lg" title="Uzoqlashtirish">−</button>
+    <button id="rotLeftBtn" type="button" class="ctrl-btn glass w-10 h-10 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800 flex items-center justify-center shadow-lg" title="Chapga aylantirish">↺</button>
+    <button id="rotRightBtn" type="button" class="ctrl-btn glass w-10 h-10 rounded-xl text-sm font-bold text-slate-200 hover:bg-slate-800 flex items-center justify-center shadow-lg" title="O‘ngga aylantirish">↻</button>
+    <button id="dragModeBtn" type="button" class="ctrl-btn active glass w-10 h-10 rounded-xl text-sm font-bold flex items-center justify-center shadow-lg" title="Yurish / Aylantirish rejimi">✋</button>
+  </div>
+
+  <!-- Navigation Tip Pill (Top-Center subtle hint) -->
+  <div id="navHintPill" class="fixed top-[62px] left-1/2 -translate-x-1/2 z-10 pointer-events-none px-3 py-1 rounded-full glass text-[10px] text-cyan-200 whitespace-nowrap">
+    ☝️ 1 barmoq — xaritada yurish · ✌️ 2 barmoq — zoom/aylantirish · Bo‘sh joyga bosing — uy ko‘chadi
+  </div>
+
+  <!-- Floating Owner Tag over User's House -->
+  <div id="userHouseTag" class="fixed z-10 pointer-events-none px-2.5 py-0.5 rounded-full text-[11px] font-bold shadow-lg border"
+    style="left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(14,165,233,0.92);border-color:rgba(255,255,255,0.5);color:#fff;">
+    @muu.student (2)
+  </div>
+
+  <!-- Clean 4-Tab Mobile Bottom Dock -->
+  <nav class="fixed bottom-2.5 left-2.5 right-2.5 z-30 max-w-md mx-auto glass rounded-2xl p-1.5 grid grid-cols-4 gap-1 shadow-2xl">
+    <button type="button" data-sheet="house" class="nav-btn py-2 rounded-xl border border-transparent text-[11px] font-bold text-slate-200 flex flex-col items-center gap-0.5 transition">
+      <span>🏡</span><span>Uyim</span>
+    </button>
+    <button type="button" data-sheet="map" class="nav-btn py-2 rounded-xl border border-transparent text-[11px] font-bold text-slate-200 flex flex-col items-center gap-0.5 transition">
+      <span>🚇</span><span>Xarita</span>
+    </button>
+    <button type="button" data-sheet="rank" class="nav-btn py-2 rounded-xl border border-transparent text-[11px] font-bold text-slate-200 flex flex-col items-center gap-0.5 transition">
+      <span>🏆</span><span>Reyting</span>
+    </button>
+    <button type="button" data-sheet="shop" class="nav-btn py-2 rounded-xl border border-transparent text-[11px] font-bold text-amber-300 flex flex-col items-center gap-0.5 transition">
+      <span>⚡</span><span>Do‘kon</span>
+    </button>
+  </nav>
+
+  <!-- Dynamic Bottom Sheet Container -->
+  <section id="sheetContainer" class="fixed bottom-[76px] left-2.5 right-2.5 z-20 max-w-md mx-auto glass rounded-2xl shadow-2xl hidden overflow-hidden">
+    <div class="px-4 py-2.5 border-b border-slate-800/80 flex items-center justify-between">
+      <h2 id="sheetTitle" class="text-xs sm:text-sm font-bold text-white">🏡 Mening uyim</h2>
+      <button id="closeSheetBtn" type="button" class="w-7 h-7 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition">✕</button>
+    </div>
+
+    <!-- SHEET 1: MY HOUSE BUILDER -->
+    <div id="sheet-house" class="sheet-panel p-4 space-y-3 max-h-[54vh] overflow-y-auto hidden">
+      <div class="flex items-center justify-between text-xs">
+        <span id="userProfileLine" class="font-bold text-cyan-300">@muu.student · Yunusobod</span>
+        <span id="houseScoreBadge" class="font-mono text-amber-300 font-bold">⭐ 540 ball</span>
+      </div>
+      <p id="plotInfoLine" class="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 rounded-lg px-2.5 py-1.5">
+        📍 Uchastka: #A-04 · Xaritadagi istalgan yashil bo‘sh joyga bosib uyingizni ko‘chirishingiz mumkin!
+      </p>
+
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-slate-300">Qavatlar (1–50)</span>
+          <span id="floorsVal" class="font-mono font-bold text-cyan-300">2 qavat</span>
+        </div>
+        <input id="floorsSlider" type="range" min="1" max="50" value="2" class="w-full accent-cyan-400 cursor-pointer" />
+      </div>
+
+      <div class="grid grid-cols-3 gap-1.5">
+        <button type="button" data-opt="pool" class="chip-toggle active py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold">🏊 Hovuz</button>
+        <button type="button" data-opt="fence" class="chip-toggle active py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold">🚪 Darvoza</button>
+        <button type="button" data-opt="garage" class="chip-toggle active py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold">🚗 Garaj</button>
+        <button type="button" data-opt="heli" class="chip-toggle py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold">🚁 Vertolyot</button>
+        <button type="button" data-car="malibu" class="car-btn py-1.5 rounded-xl border border-slate-700 bg-slate-900/70 text-[11px] font-semibold text-cyan-200">🚗 Malibu</button>
+        <button type="button" data-car="gelik" class="car-btn py-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 text-[11px] font-semibold text-amber-300">🚙 Gelik</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="copyRefBtn" type="button" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-white transition">🔗 Referal havola</button>
+        <button id="simRefBtn" type="button" class="py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-300 transition">➕ Do‘st (+1 qavat)</button>
+      </div>
+    </div>
+
+    <!-- SHEET 2: MAP & 4-LINE TASHKENT METRO NAVIGATOR -->
+    <div id="sheet-map" class="sheet-panel p-3.5 space-y-2.5 max-h-[54vh] overflow-y-auto hidden">
+      <div class="text-[11px] font-semibold text-slate-400">Mashhur joylar va kvartallarga tezkor uchish</div>
+      <div id="mapLocationsList" class="space-y-1.5"></div>
+      <div class="pt-2 border-t border-slate-800">
+        <div class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">Toshkent Metro Liniyalari</div>
+        <div class="grid grid-cols-2 gap-1.5 text-[10px] font-semibold">
+          <div class="px-2.5 py-1.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300">🔴 Chilonzor (Buyuk Ipak Yo‘li – Chinor)</div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300">🔵 O‘zbekiston (Beruniy – Do‘stlik)</div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">🟢 Yunusobod (Turkiston – Ming O‘rik)</div>
+          <div class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300">🟡 Halqa yo‘li (Texnopark – Qipchoq)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHEET 3: LEADERBOARDS -->
+    <div id="sheet-rank" class="sheet-panel p-3.5 space-y-2.5 max-h-[54vh] overflow-y-auto hidden">
+      <div class="grid grid-cols-2 gap-1.5">
+        <button type="button" data-rtab="districts" class="rank-tab active py-1.5 rounded-xl text-xs font-bold bg-cyan-500/20 border border-cyan-400/50 text-cyan-200">⚔️ Tumanlar jangi</button>
+        <button type="button" data-rtab="rich" class="rank-tab py-1.5 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-slate-300">💰 Top-5 Eng boy</button>
+      </div>
+      <div id="rankList" class="space-y-1.5"></div>
+    </div>
+
+    <!-- SHEET 4: SHOP, OVERBID AUCTION & 3D FIREWORKS -->
+    <div id="sheet-shop" class="sheet-panel p-3.5 space-y-3 max-h-[54vh] overflow-y-auto hidden">
+      <div class="p-3 rounded-xl bg-gradient-to-br from-fuchsia-500/15 to-amber-500/15 border border-amber-400/35 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amber-300">🎆 Osmonda 3D Yozuvli Salyut</span>
+          <span class="text-[10px] font-mono text-white bg-slate-900/80 px-2 py-0.5 rounded-md">3 000 so‘m / 24 ⭐</span>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="fireworkInput" type="text" maxlength="24" value="Tug'ilgan kuning muborak!"
+            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-slate-700 text-xs text-white focus:border-amber-400 focus:outline-none" />
+          <button id="launchFireworkBtn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shrink-0 transition">Otish!</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-bold text-slate-300 mb-1.5">🔒 Noyob joylar (Auksion +20% bilan egallash)</div>
+        <div id="shopLandmarksList" class="space-y-1.5"></div>
+      </div>
+
+      <button id="leadMagnetBtn" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-cyan-300 transition">
+        📝 Ariza qoldirish (Shaxsiy 3D bino, sayt, reklama)
+      </button>
+    </div>
+  </section>
+
+  <!-- Initial Login Modal -->
+  <div id="loginModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+    <div class="glass rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-cyan-400/35 space-y-4 text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-display font-bold text-slate-950 text-2xl shadow-lg shadow-cyan-500/40">X</div>
+      <div>
+        <h1 class="font-display font-bold text-xl text-white">City<span class="text-cyan-400">X</span> 3D O‘zbekiston</h1>
+        <p class="text-xs text-slate-400 mt-1">Kvartallar, yo‘laklar va bo‘sh uchastkalar bo‘ylab erkin yuring — o‘z joyingizni tanlab uy quring</p>
+      </div>
+      <div class="space-y-2.5 text-left">
+        <div>
+          <label for="loginNick" class="block text-[11px] text-slate-400 mb-1">Instagram nikingiz (@ belgisiz)</label>
+          <input id="loginNick" type="text" maxlength="20" value="muu.student"
+            class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm font-semibold text-white" />
+        </div>
+        <div>
+          <label for="loginDistrict" class="block text-[11px] text-slate-400 mb-1">Tumaningiz / Shahringiz</label>
+          <select id="loginDistrict" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm font-semibold text-white">
+            <option value="Yunusobod" selected>Yunusobod</option>
+            <option value="Chilonzor">Chilonzor</option>
+            <option value="Mirzo Ulug‘bek">Mirzo Ulug‘bek</option>
+            <option value="Shayxontohur">Shayxontohur</option>
+            <option value="Samarqand">Samarqand</option>
+            <option value="Buxoro">Buxoro</option>
+          </select>
+        </div>
+      </div>
+      <button id="enterCityBtn" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-extrabold text-sm shadow-lg transition">
+        🚀 Shaharga kirish
+      </button>
+      <button id="guestBtn" type="button" class="w-full py-1.5 text-xs font-semibold text-slate-400 hover:text-white transition">
+        👀 Mehmon bo‘lib tomosha qilish
+      </button>
+    </div>
+  </div>
+
+  <!-- Branded Share Modal -->
+  <div id="shareModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+    <div class="glass rounded-3xl max-w-md w-full p-4 sm:p-5 shadow-2xl border border-cyan-400/30 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white">📸 Stories uchun tayyor — ulashasizmi?</h2>
+          <p class="text-[11px] text-slate-400">CityX brend kartasi</p>
+        </div>
+        <button id="closeShareModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold transition">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-900">
+        <img id="sharePreviewImg" alt="CityX 3D skrinshot" class="w-full h-auto block max-h-[42vh] object-contain" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="nativeShareBtn" type="button" class="col-span-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold text-xs transition shadow-lg">📲 Ulashish (Instagram / Telegram)</button>
+        <button id="downloadShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs transition">📥 PNG Yuklab olish</button>
+        <button id="copyShotBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs transition">📋 Nusxalash</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast glass px-4 py-2 rounded-xl border border-cyan-400/50 text-xs font-semibold text-cyan-200 shadow-2xl"></div>
+
+  <script>
+    (function () {
+      const container = document.getElementById('canvasWrap');
+      const scene = new THREE.Scene();
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.3, 720);
+      const camState = {
+        theta: 0.62, phi: 0.96, radius: 72,
+        target: new THREE.Vector3(0, 2, 18),
+        goalTheta: 0.62, goalPhi: 0.96, goalRadius: 72,
+        goalTarget: new THREE.Vector3(0, 2, 18),
+        dragMode: 'pan' // DEFAULT 'pan' = 1 finger freely moves across the entire city!
+      };
+
+      const state = {
+        nick: 'muu.student',
+        district: 'Yunusobod',
+        floors: 2,
+        pool: true,
+        fence: true,
+        garage: true,
+        heli: false,
+        car: 'malibu',
+        timeMode: 'auto',
+        cyclePhase: 0.12,
+        activeSheet: null,
+        rankTab: 'districts',
+        objCount: 1248,
+        currentPlotId: 'A-04'
+      };
+
+      const districtScores = {
+        'Yunusobod': 14850,
+        'Chilonzor': 14200,
+        'Mirzo Ulug‘bek': 12900,
+        'Shayxontohur': 11400,
+        'Samarqand': 10850,
+        'Buxoro': 9400
+      };
+
+      const landmarksData = [
+        { id: 'tvtower', name: '🗼 Toshkent Teleminorasi (375m)', owner: '@sanjar.1040', price: 50000, pos: [0, 8, 0], radius: 44 },
+        { id: 'minor',   name: '🕌 Minor Masjidi', owner: '@wodmonvch', price: 35000, pos: [-38, 3, -38], radius: 28 },
+        { id: 'nestone', name: '🏙️ Nest One (266.5m)', owner: '@ahmadov_ahror_', price: 45000, pos: [38, 10, -38], radius: 38 },
+        { id: 'chorsu',  name: '🔵 Chorsu Bozori (86m)', owner: '@nistranskiy_01', price: 30000, pos: [-38, 3, 2], radius: 28 },
+        { id: 'humo',    name: '🕊️ Humo Arena', owner: 'Bo‘sh (Olish mumkin)', price: 25000, pos: [38, 3, 2], radius: 28 },
+        { id: 'cic',     name: '🏛️ Islom Sivilizatsiyasi (2026)', owner: 'Bo‘sh (Olish mumkin)', price: 60000, pos: [0, 5, -42], radius: 34 },
+        { id: 'metro',   name: '🚇 Halqa Yo‘li · Texnopark', owner: '@dilshod.905', price: 20000, pos: [0, 5, 22], radius: 32 },
+        { id: 'mahalla', name: '🏘️ Mahalla Kvartali (Bo‘sh joylar)', owner: '13 ta bo‘sh uchastka', price: 0, pos: [-16, 2, 54], radius: 46 }
+      ];
+
+      const toastEl = document.getElementById('toast');
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2500);
+      }
+
+      // Lights
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+      scene.add(hemiLight);
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      sunLight.position.set(60, 92, 52);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 320;
+      sunLight.shadow.camera.left = -125; sunLight.shadow.camera.right = 125;
+      sunLight.shadow.camera.top = 125; sunLight.shadow.camera.bottom = -125;
+      scene.add(sunLight);
+
+      const nightEmissives = [];
+      const dynamicLedMats = [];
+      let houseRotors = [];
+
+      // =========================================================================
+      // MASTER-PLANNED URBAN CITY GRID: BOULEVARDS, SIDEWALKS (YO'LAKLAR), PARKS
+      // =========================================================================
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(420, 420),
+        new THREE.MeshStandardMaterial({ color: 0x3f6b47, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      function makeRoadTex(repY, isFourLane) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#242933'; ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#e2e8f0'; ctx.fillRect(8, 0, 5, 256); ctx.fillRect(243, 0, 5, 256);
+        if (isFourLane) {
+          ctx.fillStyle = '#facc15'; ctx.fillRect(124, 0, 3, 256); ctx.fillRect(129, 0, 3, 256);
+          ctx.fillStyle = 'rgba(241,245,249,0.75)';
+          for (let y = 10; y < 256; y += 44) { ctx.fillRect(65, y, 3, 22); ctx.fillRect(188, y, 3, 22); }
+        } else {
+          ctx.fillStyle = 'rgba(241,245,249,0.8)';
+          for (let y = 12; y < 256; y += 48) ctx.fillRect(126, y, 4, 24);
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(1, repY);
+        return t;
+      }
+
+      const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.84 });
+      const walkwayMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.78 });
+
+      // 3 East-West Avenues: Z = -20 (North Blvd), Z = 32 (Main 4-lane Avenue), Z = 76 (South Mahalla Street)
+      function addEWRoad(zPos, width, isFourLane) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(220, 0.14, width + 4.4), sidewalkMat);
+        sw.position.set(0, 0.05, zPos); sw.receiveShadow = true; scene.add(sw);
+        const tex = makeRoadTex(14, isFourLane);
+        tex.rotation = Math.PI / 2; tex.center.set(0.5, 0.5);
+        const rd = new THREE.Mesh(new THREE.PlaneGeometry(220, width), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 }));
+        rd.rotation.x = -Math.PI / 2; rd.position.set(0, 0.14, zPos); rd.receiveShadow = true; scene.add(rd);
+      }
+      addEWRoad(-20, 8.5, false);
+      addEWRoad(32, 13.0, true);
+      addEWRoad(76, 8.5, false);
+
+      // 3 North-South Avenues: X = -62, X = -18, X = 18, X = 62
+      function addNSRoad(xPos, width) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(width + 4.0, 0.13, 180), sidewalkMat);
+        sw.position.set(xPos, 0.045, 16); sw.receiveShadow = true; scene.add(sw);
+        const tex = makeRoadTex(12, false);
+        const rd = new THREE.Mesh(new THREE.PlaneGeometry(width, 180), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 }));
+        rd.rotation.x = -Math.PI / 2; rd.position.set(xPos, 0.135, 16); rd.receiveShadow = true; scene.add(rd);
+      }
+      addNSRoad(-62, 8.0);
+      addNSRoad(-18, 7.5);
+      addNSRoad(18, 7.5);
+      addNSRoad(62, 8.0);
+
+      // Pedestrian Walkways (Yo'laklar) inside City Blocks & Parks
+      function addWalkway(x, z, w, d) {
+        const wk = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), walkwayMat);
+        wk.position.set(x, 0.06, z); wk.receiveShadow = true; scene.add(wk);
+      }
+      // Cross-block pedestrian alleys through residential mahallas
+      addWalkway(0, 54, 132, 2.8);
+      addWalkway(-40, 54, 2.8, 36);
+      addWalkway(0, 54, 2.8, 36);
+      addWalkway(40, 54, 2.8, 36);
+      // Park walkways radiating from TV Tower plaza
+      addWalkway(0, 0, 30, 3.2);
+      addWalkway(0, 0, 3.2, 30);
+
+      // Zebra Crosswalk & Svetofor at Main Avenue (X=0, Z=32)
+      const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      for (let z = 26.2; z <= 37.8; z += 1.2) {
+        const b = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), zebraMat);
+        b.rotation.x = -Math.PI / 2; b.position.set(0, 0.155, z); scene.add(b);
+      }
+      const svRed = new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0xef4444, emissiveIntensity: 0 });
+      const svYel = new THREE.MeshStandardMaterial({ color: 0x422006, emissive: 0xfacc15, emissiveIntensity: 0 });
+      const svGrn = new THREE.MeshStandardMaterial({ color: 0x052e16, emissive: 0x22c55e, emissiveIntensity: 2.4 });
+      [[-3.2, 40.0], [3.2, 24.0]].forEach(([sx, sz]) => {
+        const g = new THREE.Group();
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 4.8, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        p.position.y = 2.4; g.add(p);
+        const bx = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.3, 0.4), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        bx.position.y = 4.3; g.add(bx);
+        [[svRed, 4.7], [svYel, 4.3], [svGrn, 3.9]].forEach(([m, y]) => {
+          const s = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), m); s.position.set(0.2, y, 0); g.add(s);
+          const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), m); s2.position.set(-0.2, y, 0); g.add(s2);
+        });
+        g.position.set(sx, 0.1, sz); scene.add(g);
+      });
+
+      // Street Trees & Night Streetlamps along Main Boulevards
+      function addTree(x, z, sc = 1) {
+        const g = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.25 * sc, 2.0 * sc, 6), new THREE.MeshStandardMaterial({ color: 0x5c4033 }));
+        tr.position.y = 1.0 * sc; tr.castShadow = true; g.add(tr);
+        const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3 * sc, 1), new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.88 }));
+        cr.position.y = 2.6 * sc; cr.castShadow = true; g.add(cr);
+        g.position.set(x, 0.1, z); scene.add(g);
+      }
+      for (let x = -54; x <= 54; x += 18) {
+        if (Math.abs(x) < 10) continue;
+        addTree(x, 40.5, 0.95);
+        addTree(x, 23.5, 0.95);
+        addTree(x, -13.5, 1.0);
+      }
+
+      // =========================================================================
+      // ELEVATED METRO VIADUCT & 81-765.5 TRAIN AT Z = 20
+      // =========================================================================
+      const metroGroup = new THREE.Group();
+      metroGroup.position.set(0, 0, 20);
+      scene.add(metroGroup);
+      const deckH = 5.4;
+      const concMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 });
+      const vDeck = new THREE.Mesh(new THREE.BoxGeometry(200, 0.8, 6.2), concMat);
+      vDeck.position.y = deckH; vDeck.castShadow = true; metroGroup.add(vDeck);
+      for (let x = -80; x <= 80; x += 16) {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(1.05, deckH - 0.4, 1.35), concMat);
+        c.position.set(x, (deckH - 0.4) / 2, 0); c.castShadow = true; metroGroup.add(c);
+      }
+      const canopyGlass = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, roughness: 0.15, side: THREE.DoubleSide });
+      const roofShell = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 26, 20, 1, true, 0, Math.PI), canopyGlass);
+      roofShell.rotation.z = Math.PI / 2; roofShell.rotation.x = -Math.PI / 2;
+      roofShell.position.y = deckH + 1.0; metroGroup.add(roofShell);
+      for (let x = -13; x <= 13; x += 4.33) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(4.55, 0.13, 8, 22, Math.PI), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7 }));
+        arch.rotation.y = Math.PI / 2; arch.position.set(x, deckH + 1.0, 0); metroGroup.add(arch);
+      }
+
+      const train = new THREE.Group();
+      train.position.set(-40, deckH + 0.55, 1.35);
+      metroGroup.add(train);
+      const tWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+      const tCyan = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 });
+      [-9, -3, 3, 9].forEach((ox, idx) => {
+        const car = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 1.8), tWhite);
+        car.position.set(ox, 1.35, 0); car.castShadow = true; train.add(car);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.24, 1.68), tCyan);
+        top.position.set(ox, 2.55, 0); train.add(top);
+        if (idx === 3) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.4, 1.35), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 1.8 }));
+          hl.position.set(ox + 2.82, 1.1, 0); train.add(hl);
+        }
+      });
+
+      // =========================================================================
+      // 6 ICONIC LANDMARKS ON PAVED PLAZAS + 3 EMPTY VIP BUILDING PLOTS
+      // =========================================================================
+      function makeMosaicTex(c1, c2, c3) {
+        const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = c1; ctx.fillRect(0, 0, 128, 128);
+        ctx.fillStyle = c2; for (let x = 0; x < 128; x += 12) ctx.fillRect(x, 0, 4, 128);
+        if (c3) { ctx.strokeStyle = c3; ctx.lineWidth = 2; for (let y = 20; y < 128; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke(); } }
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Central Roundabout Plaza for TV Tower
+      const centerPlaza = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 13, 0.2, 36), sidewalkMat);
+      centerPlaza.position.y = 0.1; centerPlaza.receiveShadow = true; scene.add(centerPlaza);
+
+      // 1. Tashkent TV Tower (0, 0, 0)
+      let flagMesh = null;
+      {
+        const g = new THREE.Group();
+        const st = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.3 });
+        const led = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x00e5ff, emissiveIntensity: 0.7 });
+        dynamicLedMats.push(led);
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI * 2) / 3;
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.65, 9.8, 10), st);
+          leg.position.set(Math.cos(a) * 2.3, 4.6, Math.sin(a) * 2.3);
+          leg.rotation.z = Math.cos(a) * 0.34; leg.rotation.x = -Math.sin(a) * 0.34; g.add(leg);
+        }
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.3, 20, 16), st); shaft.position.y = 10; shaft.castShadow = true; g.add(shaft);
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.2, 1.4, 20), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0xfef08a, emissiveIntensity: 0.3 }));
+        nightEmissives.push({ mat: pod.material, day: 0.2, night: 1.4 }); pod.position.y = 9.8; g.add(pod);
+        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.6, 13.5, 12), led); sp.position.y = 26.5; g.add(sp);
+        flagMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ color: 0x00b4d8, emissive: 0x00b4d8, emissiveIntensity: 0.4, side: THREE.DoubleSide }));
+        flagMesh.position.set(1.2, 32.8, 0); g.add(flagMesh);
+        scene.add(g);
+      }
+
+      function addLandmarkPlaza(x, z, w, d) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), walkwayMat);
+        p.position.set(x, 0.09, z); p.receiveShadow = true; scene.add(p);
+      }
+
+      // 2. Minor Mosque (-38, 0, -38)
+      addLandmarkPlaza(-38, -38, 22, 20);
+      {
+        const g = new THREE.Group();
+        const wm = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+        const td = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.22 });
+        const h = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 8.5), wm); h.position.y = 2; h.castShadow = true; g.add(h);
+        const d = new THREE.Mesh(new THREE.SphereGeometry(2.7, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), td); d.position.y = 4.6; g.add(d);
+        [-5.5, 5.5].forEach(x => {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 9.8, 12), wm); m.position.set(x, 4.9, 3.8); g.add(m);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.1, 12), td); cap.position.set(x, 10.3, 3.8); g.add(cap);
+        });
+        g.position.set(-38, 0.18, -38); scene.add(g);
+      }
+
+      // 3. Nest One (38, 0, -38)
+      addLandmarkPlaza(38, -38, 22, 20);
+      {
+        const g = new THREE.Group();
+        const gm = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x38bdf8, emissiveIntensity: 0.2, roughness: 0.15, metalness: 0.65 });
+        nightEmissives.push({ mat: gm, day: 0.15, night: 0.95 });
+        const s1 = new THREE.Mesh(new THREE.BoxGeometry(5.8, 18, 4.8), gm); s1.position.y = 9; s1.castShadow = true; g.add(s1);
+        const s2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8, 3.8), gm); s2.position.y = 21.5; g.add(s2);
+        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })); sp.position.y = 27.5; g.add(sp);
+        g.position.set(38, 0.18, -38); scene.add(g);
+      }
+
+      // 4. Chorsu Bazaar (-38, 0, 2)
+      addLandmarkPlaza(-38, 2, 22, 22);
+      {
+        const g = new THREE.Group();
+        const dm = new THREE.MeshStandardMaterial({ map: makeMosaicTex('#0891b2', '#22d3ee', '#e0f2fe'), roughness: 0.3 });
+        const mainD = new THREE.Mesh(new THREE.SphereGeometry(5.8, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), dm); mainD.position.y = 0.8; mainD.castShadow = true; g.add(mainD);
+        for (let i = 0; i < 7; i++) {
+          const a = (i * Math.PI * 2) / 7;
+          const sm = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), dm);
+          sm.position.set(Math.cos(a) * 6.8, 0.8, Math.sin(a) * 6.8); g.add(sm);
+        }
+        g.position.set(-38, 0.18, 2); scene.add(g);
+      }
+
+      // 5. Humo Arena (38, 0, 2)
+      addLandmarkPlaza(38, 2, 22, 22);
+      {
+        const g = new THREE.Group();
+        const sv = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
+        const led = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x818cf8, emissiveIntensity: 0.7 });
+        dynamicLedMats.push(led);
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 5.8, 3.2, 24), sv); b.scale.set(1.3, 1, 0.82); b.position.y = 1.6; b.castShadow = true; g.add(b);
+        const r = new THREE.Mesh(new THREE.CylinderGeometry(6.35, 6.15, 1.0, 24, 1, true), led); r.scale.set(1.3, 1, 0.82); r.position.y = 1.8; g.add(r);
+        g.position.set(38, 0.18, 2); scene.add(g);
+      }
+
+      // 6. Center of Islamic Civilization 2026 (0, 0, -42)
+      addLandmarkPlaza(0, -42, 24, 22);
+      {
+        const g = new THREE.Group();
+        const st = new THREE.MeshStandardMaterial({ color: 0xf5f0e1, roughness: 0.55 });
+        const dm = new THREE.MeshStandardMaterial({ map: makeMosaicTex('#0284c7', '#06b6d4', '#facc15'), roughness: 0.25 });
+        const blk = new THREE.Mesh(new THREE.BoxGeometry(12, 4.2, 12), st); blk.position.y = 2.1; blk.castShadow = true; g.add(blk);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(4.0, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), dm); dome.position.y = 5.4; g.add(dome);
+        g.position.set(0, 0.18, -42); scene.add(g);
+      }
+
+      // 2 Empty Future VIP Landmark Plots (West & East outer boulevards)
+      function makePlotBadgeTex(label, borderHex, bgHex) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bgHex; ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = borderHex; ctx.lineWidth = 10; ctx.setLineDash([18, 12]);
+        ctx.strokeRect(10, 10, 236, 236);
+        ctx.fillStyle = borderHex;
+        ctx.font = 'bold 28px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(label, 128, 114);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '600 18px Inter, Arial, sans-serif';
+        ctx.fillText('BO‘SH JOY', 128, 152);
+        return new THREE.CanvasTexture(c);
+      }
+
+      [[-82, 2, 'VIP BINO #1'], [82, 2, 'VIP BINO #2'], [82, -38, 'VIP BINO #3']].forEach(([vx, vz, lbl]) => {
+        const p = new THREE.Mesh(
+          new THREE.BoxGeometry(18, 0.2, 18),
+          new THREE.MeshStandardMaterial({ map: makePlotBadgeTex(lbl, '#facc15', '#1e293b'), roughness: 0.7 })
+        );
+        p.position.set(vx, 0.1, vz); p.receiveShadow = true; scene.add(p);
+      });
+
+      // =========================================================================
+      // RESIDENTIAL MAHALLA BLOCKS: 24 PLOTS (NEIGHBORS + 13 CLICKABLE EMPTY PLOTS)
+      // =========================================================================
+      const residentialPlots = [
+        // West Mahalla Block (X = -50..-28, Z = 46 & 64)
+        { id: 'A-01', x: -50, z: 46, occ: 'neighbor', floors: 2, col: 0xf1f5f9 },
+        { id: 'A-02', x: -32, z: 46, occ: 'empty' },
+        { id: 'A-03', x: -50, z: 64, occ: 'empty' },
+        { id: 'A-04', x: -32, z: 64, occ: 'user' }, // User's default plot!
+
+        // Center Mahalla Block (X = -8..8, Z = 46 & 64)
+        { id: 'B-01', x: -8, z: 46, occ: 'neighbor', floors: 6, col: 0x334155 },
+        { id: 'B-02', x: 8,  z: 46, occ: 'empty' },
+        { id: 'B-03', x: -8, z: 64, occ: 'empty' },
+        { id: 'B-04', x: 8,  z: 64, occ: 'neighbor', floors: 3, col: 0xe2e8f0 },
+
+        // East Mahalla Block (X = 32..50, Z = 46 & 64)
+        { id: 'C-01', x: 32, z: 46, occ: 'neighbor', floors: 22, col: 0x0f172a },
+        { id: 'C-02', x: 50, z: 46, occ: 'empty' },
+        { id: 'C-03', x: 32, z: 64, occ: 'empty' },
+        { id: 'C-04', x: 50, z: 64, occ: 'neighbor', floors: 2, col: 0xf8fafc },
+
+        // Far-South Expansion Row (Z = 88, ready for new players!)
+        { id: 'D-01', x: -50, z: 88, occ: 'empty' },
+        { id: 'D-02', x: -32, z: 88, occ: 'neighbor', floors: 4, col: 0x475569 },
+        { id: 'D-03', x: -8,  z: 88, occ: 'empty' },
+        { id: 'D-04', x: 8,   z: 88, occ: 'empty' },
+        { id: 'D-05', x: 32,  z: 88, occ: 'neighbor', floors: 12, col: 0x1e293b },
+        { id: 'D-06', x: 50,  z: 88, occ: 'empty' }
+      ];
+
+      const clickableEmptyPlots = [];
+      const emptyPlotTexCache = {};
+
+      residentialPlots.forEach(p => {
+        if (p.occ === 'neighbor') {
+          const g = new THREE.Group();
+          const base = new THREE.Mesh(new THREE.BoxGeometry(11, 0.2, 11), walkwayMat);
+          base.position.y = 0.1; base.receiveShadow = true; g.add(base);
+          const nh = p.floors * (p.floors <= 3 ? 1.75 : 0.95);
+          const b = new THREE.Mesh(new THREE.BoxGeometry(5.4, nh, 4.8), new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.45 }));
+          b.position.y = 0.2 + nh / 2; b.castShadow = true; g.add(b);
+          if (p.floors <= 3) {
+            const r = new THREE.Mesh(new THREE.ConeGeometry(4.0, 2.0, 4), new THREE.MeshStandardMaterial({ color: 0x854d0e }));
+            r.rotation.y = Math.PI / 4; r.position.y = 0.2 + nh + 1.0; g.add(r);
+          }
+          g.position.set(p.x, 0, p.z);
+          scene.add(g);
+        } else {
+          // Create clickable empty plot marker for all non-neighbor plots
+          const tex = makePlotBadgeTex(p.id, '#34d399', '#1e3a2f');
+          emptyPlotTexCache[p.id] = tex;
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(11.2, 0.18, 11.2),
+            new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })
+          );
+          mesh.position.set(p.x, 0.09, p.z);
+          mesh.receiveShadow = true;
+          mesh.userData.plotId = p.id;
+          mesh.visible = (p.occ === 'empty');
+          scene.add(mesh);
+          p.emptyMesh = mesh;
+          clickableEmptyPlots.push(mesh);
+        }
+      });
+
+      // User's Live Interactive House
+      const userHousePos = new THREE.Vector3(-32, 0, 64);
+      const userHouseRoot = new THREE.Group();
+      userHouseRoot.position.copy(userHousePos);
+      scene.add(userHouseRoot);
+      let userRoofTopY = 5;
+
+      function moveUserHouseToPlot(plotId) {
+        const target = residentialPlots.find(p => p.id === plotId && p.occ !== 'neighbor');
+        if (!target) return;
+        residentialPlots.forEach(p => {
+          if (p.emptyMesh) p.emptyMesh.visible = (p.id !== plotId);
+        });
+        state.currentPlotId = plotId;
+        userHousePos.set(target.x, 0, target.z);
+        userHouseRoot.position.copy(userHousePos);
+        document.getElementById('plotInfoLine').textContent = `📍 Uchastka: #${plotId} · Xaritadagi istalgan bo‘sh joyga bosib ko‘chirishingiz mumkin!`;
+        flyTo(target.x, 4, target.z, 30);
+        showToast(`🏡 Uyingiz #${plotId} uchastkasiga ko‘chirildi!`);
+      }
+
+      function rebuildUserHouse() {
+        while (userHouseRoot.children.length > 0) userHouseRoot.remove(userHouseRoot.children[0]);
+        houseRotors = [];
+        const f = state.floors;
+        const isHovli = f <= 3, isVip = f >= 35;
+        const floorH = isHovli ? 1.8 : (f <= 14 ? 1.2 : 0.85);
+        const h = f * floorH;
+
+        const plot = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.22, 11.4), new THREE.MeshStandardMaterial({ color: 0xd6d3d1 }));
+        plot.position.y = 0.11; plot.receiveShadow = true; userHouseRoot.add(plot);
+
+        const bMat = new THREE.MeshStandardMaterial({
+          color: isVip ? 0x0f172a : (isHovli ? 0xf8fafc : 0x1e293b),
+          emissive: isVip ? 0xfacc15 : (isHovli ? 0xfef08a : 0x38bdf8),
+          emissiveIntensity: 0.22,
+          metalness: isHovli ? 0.1 : 0.6,
+          roughness: isHovli ? 0.6 : 0.2
+        });
+        nightEmissives.push({ mat: bMat, day: 0.15, night: 0.9 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(5.6, h, 5.0), bMat);
+        body.position.set(0, 0.22 + h / 2, -1.0); body.castShadow = true; userHouseRoot.add(body);
+
+        if (isHovli) {
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.2, 4), new THREE.MeshStandardMaterial({ color: 0x9a3412 }));
+          roof.rotation.y = Math.PI / 4; roof.position.set(0, 0.22 + h + 1.1, -1.0); userHouseRoot.add(roof);
+          userRoofTopY = 0.22 + h + 2.4;
+        } else {
+          const crown = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.35, 5.3), new THREE.MeshStandardMaterial({ color: isVip ? 0xfacc15 : 0x00e5ff, emissive: isVip ? 0xfacc15 : 0x00e5ff, emissiveIntensity: 0.6 }));
+          crown.position.set(0, 0.22 + h + 0.18, -1.0); userHouseRoot.add(crown);
+          userRoofTopY = 0.22 + h + 0.5;
+        }
+
+        if (state.pool) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.25, 2.1), new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.45 }));
+          p.position.set(3.4, 0.28, 2.6); userHouseRoot.add(p);
+        }
+        if (state.fence) {
+          const wm = new THREE.MeshStandardMaterial({ color: 0xd6d3d1 });
+          const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 0.2), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+          door.position.set(0, 1.1, 5.5); userHouseRoot.add(door);
+          [-3.6, 3.6].forEach(x => {
+            const w = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.3, 0.25), wm);
+            w.position.set(x, 0.75, 5.5); userHouseRoot.add(w);
+          });
+        }
+        if (state.garage) {
+          const carCol = state.car === 'gelik' ? 0x111827 : 0x0f172a;
+          const car = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.85, 3.1), new THREE.MeshStandardMaterial({ color: carCol, metalness: 0.65, roughness: 0.25 }));
+          car.position.set(-3.4, 0.65, 3.0); car.castShadow = true; userHouseRoot.add(car);
+        }
+        if (state.heli) {
+          const heli = new THREE.Group();
+          const hb = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 2.2), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7 }));
+          hb.position.y = 0.7; heli.add(hb);
+          const rotor = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.06, 0.18), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+          rotor.position.y = 1.28; heli.add(rotor);
+          houseRotors.push(rotor);
+          heli.position.set(0, f >= 10 ? userRoofTopY + 0.1 : 0.22, f >= 10 ? -1.0 : 3.2);
+          userHouseRoot.add(heli);
+          if (f >= 10) userRoofTopY += 1.6;
+        }
+
+        const tag = document.getElementById('userHouseTag');
+        tag.textContent = `${isVip ? '👑 ' : ''}@${state.nick} (${f})`;
+        tag.style.background = isVip ? 'linear-gradient(90deg,#ca8a04,#facc15,#ca8a04)' : 'rgba(14,165,233,0.92)';
+        tag.style.color = isVip ? '#090d16' : '#fff';
+
+        const score = f * 100 + (state.pool ? 150 : 0) + (state.heli ? 500 : 0) + (state.car === 'gelik' ? 600 : 300);
+        document.getElementById('houseScoreBadge').textContent = `⭐ ${score.toLocaleString('uz-UZ')} ball`;
+        document.getElementById('floorsVal').textContent = `${f} qavat`;
+      }
+
+      // =========================================================================
+      // YHQ TRAFFIC AI ON MAIN 4-LANE AVENUE (Z = 32)
+      // =========================================================================
+      function makeTrafficCar(L, W, H, col) {
+        const g = new THREE.Group();
+        const b = new THREE.Mesh(new THREE.BoxGeometry(L, H, W), new THREE.MeshStandardMaterial({ color: col, metalness: 0.45, roughness: 0.3 }));
+        b.position.y = H / 2 + 0.3; b.castShadow = true; g.add(b);
+        const brkMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, emissive: 0xef4444, emissiveIntensity: 0.3 });
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, W * 0.7), brkMat);
+        brk.position.set(-L / 2 - 0.02, 0.65, 0); g.add(brk);
+        scene.add(g);
+        return { mesh: g, brkMat };
+      }
+
+      const vehicles = [
+        { ...makeTrafficCar(8.6, 2.0, 2.3, 0x94a3b8), dir: -1, len: 8.6, maxS: 3.6, s: 3.6, x: 26, z: 27.2 },
+        { ...makeTrafficCar(3.6, 1.45, 1.15, 0xf5f2e6), dir: -1, len: 3.6, maxS: 6.2, s: 6.2, x: -20, z: 30.2 },
+        { ...makeTrafficCar(2.8, 1.2, 1.5, 0xf1f5f9), dir: 1, len: 2.8, maxS: 3.6, s: 3.6, x: -26, z: 36.8 },
+        { ...makeTrafficCar(3.9, 1.55, 1.35, 0x111827), dir: 1, len: 3.9, maxS: 6.4, s: 6.4, x: 20, z: 33.8 }
+      ];
+      vehicles.forEach(v => { v.mesh.position.set(v.x, 0.12, v.z); v.mesh.rotation.y = v.dir === 1 ? 0 : Math.PI; });
+
+      let lightTimer = 0, lightState = 'green';
+      function updateTraffic(dt) {
+        lightTimer = (lightTimer + dt) % 18;
+        lightState = lightTimer < 10 ? 'green' : (lightTimer < 12.2 ? 'yellow' : 'red');
+        svRed.emissiveIntensity = lightState === 'red' ? 2.5 : 0;
+        svYel.emissiveIntensity = lightState === 'yellow' ? 2.4 : 0;
+        svGrn.emissiveIntensity = lightState === 'green' ? 2.4 : 0;
+
+        for (const v of vehicles) {
+          let desired = v.maxS, braking = false;
+          const stopX = v.dir === 1 ? -4.2 : 4.2;
+          const distStop = (stopX - v.x) * v.dir - v.len * 0.5;
+          if ((lightState === 'red' || lightState === 'yellow') && distStop > 0.2 && distStop < 13) {
+            desired = Math.max(0, (distStop - 0.5) * 0.65); braking = true;
+          }
+          v.s += (desired - v.s) * Math.min(1, dt * (desired < v.s ? 9 : 3.2));
+          v.x += v.dir * v.s * dt;
+          if (v.dir === 1 && v.x > 95) v.x = -95;
+          if (v.dir === -1 && v.x < -95) v.x = 95;
+          v.mesh.position.x = v.x;
+          v.brkMat.emissiveIntensity = (braking || v.s < 0.3) ? 2.8 : 0.4;
+        }
+      }
+
+      // 3D Sky Fireworks
+      const fireworkBursts = [];
+      function spawnFireworkBurst(x, y, z) {
+        const count = 70, geom = new THREE.BufferGeometry(), pos = new Float32Array(count * 3), vel = [];
+        for (let i = 0; i < count; i++) {
+          pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+          const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), spd = 6 + Math.random() * 10;
+          vel.push(new THREE.Vector3(Math.sin(ph) * Math.cos(th) * spd, Math.cos(ph) * spd, Math.sin(ph) * Math.sin(th) * spd));
+        }
+        geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const colors = [0xfacc15, 0x00e5ff, 0xf472b6, 0x34d399];
+        const pts = new THREE.Points(geom, new THREE.PointsMaterial({ color: colors[Math.floor(Math.random() * colors.length)], size: 0.8, transparent: true, opacity: 1 }));
+        scene.add(pts);
+        fireworkBursts.push({ pts, vel, life: 2.2 });
+      }
+      function updateFireworks(dt) {
+        for (let i = fireworkBursts.length - 1; i >= 0; i--) {
+          const b = fireworkBursts[i]; b.life -= dt;
+          const arr = b.pts.geometry.attributes.position.array;
+          for (let j = 0; j < b.vel.length; j++) {
+            b.vel[j].y -= 4.5 * dt;
+            arr[j * 3] += b.vel[j].x * dt; arr[j * 3 + 1] += b.vel[j].y * dt; arr[j * 3 + 2] += b.vel[j].z * dt;
+          }
+          b.pts.geometry.attributes.position.needsUpdate = true;
+          b.pts.material.opacity = Math.max(0, b.life / 2.2);
+          if (b.life <= 0) { scene.remove(b.pts); fireworkBursts.splice(i, 1); }
+        }
+      }
+
+      // Smooth Day -> Sunset -> Night -> Dawn
+      const cNoon = new THREE.Color(0x7dd3fc), cSunset = new THREE.Color(0xfb923c), cNight = new THREE.Color(0x050914), cDawn = new THREE.Color(0x818cf8);
+      const tmpSky = new THREE.Color();
+      function updateSmoothDayNight(dt, now) {
+        if (state.timeMode === 'auto') state.cyclePhase = (state.cyclePhase + dt / 52) % 1;
+        else {
+          const target = state.timeMode === 'day' ? 0.05 : 0.50;
+          let diff = target - state.cyclePhase;
+          if (diff > 0.5) diff -= 1; if (diff < -0.5) diff += 1;
+          state.cyclePhase = (state.cyclePhase + diff * Math.min(1, dt * 1.8) + 1) % 1;
+        }
+        const p = state.cyclePhase;
+        const nightFactor = (1 - Math.cos(p * Math.PI * 2)) * 0.5;
+        if (p < 0.25) tmpSky.copy(cNoon).lerp(cSunset, p / 0.25);
+        else if (p < 0.5) tmpSky.copy(cSunset).lerp(cNight, (p - 0.25) / 0.25);
+        else if (p < 0.75) tmpSky.copy(cNight).lerp(cDawn, (p - 0.5) / 0.25);
+        else tmpSky.copy(cDawn).lerp(cNoon, (p - 0.75) / 0.25);
+
+        scene.background = tmpSky.clone();
+        if (!scene.fog) scene.fog = new THREE.FogExp2(tmpSky.getHex(), 0.0034);
+        scene.fog.color.copy(tmpSky);
+        sunLight.intensity = 1.38 * (1 - nightFactor * 0.82);
+        hemiLight.intensity = 0.88 * (1 - nightFactor * 0.72);
+        const glowMix = Math.pow(nightFactor, 1.3);
+        for (const item of nightEmissives) item.mat.emissiveIntensity = item.day + (item.night - item.day) * glowMix;
+        const hue = (now * 0.00012) % 1;
+        for (const m of dynamicLedMats) { m.emissive.setHSL(hue, 0.9, 0.55); m.emissiveIntensity = 0.45 + glowMix * 2.0; }
+
+        const hrs = Math.floor(((p + 0.5) % 1) * 24);
+        const mins = Math.floor((((p + 0.5) % 1) * 24 - hrs) * 60);
+        const icon = nightFactor > 0.65 ? '🌙' : '🌅';
+        document.getElementById('clockStatus').textContent = `${icon} ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} · 🟢 Onlayn: 42`;
+      }
+
+      // =========================================================================
+      // FREE MAP PANNING + 2-FINGER PINCH ZOOM/ROTATE + TAP EMPTY PLOT TO BUILD!
+      // =========================================================================
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      const activePointers = new Map();
+      let downPos = { x: 0, y: 0 }, movedDist = 0;
+      let prevPinchDist = 0, prevPinchAngle = 0;
+
+      function clampTarget() {
+        camState.goalTarget.x = Math.max(-95, Math.min(95, camState.goalTarget.x));
+        camState.goalTarget.z = Math.max(-70, Math.min(105, camState.goalTarget.z));
+      }
+
+      function panByScreenDelta(dx, dy) {
+        const panScale = camState.radius * 0.0018;
+        const sinT = Math.sin(camState.theta), cosT = Math.cos(camState.theta);
+        // Right vector = (cosT, 0, -sinT), Forward-ground vector = (-sinT, 0, -cosT)
+        camState.goalTarget.x -= (cosT * dx + sinT * dy) * panScale;
+        camState.goalTarget.z -= (-sinT * dx + cosT * dy) * panScale;
+        clampTarget();
+      }
+
+      container.addEventListener('contextmenu', e => e.preventDefault());
+
+      container.addEventListener('pointerdown', e => {
+        container.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button });
+        if (activePointers.size === 1) {
+          downPos = { x: e.clientX, y: e.clientY };
+          movedDist = 0;
+        } else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          prevPinchAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        }
+      });
+
+      container.addEventListener('pointermove', e => {
+        if (!activePointers.has(e.pointerId)) return;
+        const prev = activePointers.get(e.pointerId);
+        const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: prev.btn });
+
+        if (activePointers.size === 1) {
+          movedDist += Math.hypot(dx, dy);
+          const wantOrbit = (camState.dragMode === 'orbit') || (prev.btn === 2);
+          if (wantOrbit) {
+            camState.goalTheta -= dx * 0.007;
+            camState.goalPhi = Math.max(0.28, Math.min(1.40, camState.goalPhi - dy * 0.007));
+          } else {
+            panByScreenDelta(dx, dy);
+          }
+        } else if (activePointers.size === 2) {
+          movedDist += 20;
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const ang = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+          if (prevPinchDist > 0) {
+            camState.goalRadius = Math.max(16, Math.min(165, camState.goalRadius * (prevPinchDist / Math.max(10, dist))));
+          }
+          let dAng = ang - prevPinchAngle;
+          if (dAng > Math.PI) dAng -= Math.PI * 2;
+          if (dAng < -Math.PI) dAng += Math.PI * 2;
+          camState.goalTheta -= dAng * 0.85;
+          prevPinchDist = dist;
+          prevPinchAngle = ang;
+        }
+      });
+
+      function onPointerEnd(e) {
+        if (activePointers.size === 1 && movedDist < 9) {
+          // Short tap -> check if user tapped an empty buildable plot!
+          pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+          pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(pointerNDC, camera);
+          const hits = raycaster.intersectObjects(clickableEmptyPlots.filter(m => m.visible));
+          if (hits.length > 0 && hits[0].object.userData.plotId) {
+            moveUserHouseToPlot(hits[0].object.userData.plotId);
+          }
+        }
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) prevPinchDist = 0;
+      }
+      container.addEventListener('pointerup', onPointerEnd);
+      container.addEventListener('pointercancel', onPointerEnd);
+
+      container.addEventListener('wheel', e => {
+        e.preventDefault();
+        camState.goalRadius = Math.max(16, Math.min(165, camState.goalRadius + e.deltaY * 0.05));
+      }, { passive: false });
+
+      // Right-Side Control Buttons
+      document.getElementById('zoomInBtn').addEventListener('click', () => {
+        camState.goalRadius = Math.max(16, camState.goalRadius - 12);
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', () => {
+        camState.goalRadius = Math.min(165, camState.goalRadius + 14);
+      });
+      document.getElementById('rotLeftBtn').addEventListener('click', () => { camState.goalTheta += 0.45; });
+      document.getElementById('rotRightBtn').addEventListener('click', () => { camState.goalTheta -= 0.45; });
+
+      const dragModeBtn = document.getElementById('dragModeBtn');
+      dragModeBtn.addEventListener('click', () => {
+        camState.dragMode = camState.dragMode === 'pan' ? 'orbit' : 'pan';
+        dragModeBtn.textContent = camState.dragMode === 'pan' ? '✋' : '🔄';
+        showToast(camState.dragMode === 'pan' ? '✋ Xaritada erkin yurish rejimi' : '🔄 360° aylantirish rejimi');
+      });
+
+      // UI Sheets & Actions
+      const sheetContainer = document.getElementById('sheetContainer');
+      const sheetTitle = document.getElementById('sheetTitle');
+      const SHEET_TITLES = { house: '🏡 Mening uyim va hovlim', map: '🚇 Shahar xaritasi va Metro', rank: '🏆 CityX Reytinglari', shop: '⚡ Do‘kon, Auksion va Salyut' };
+
+      function openSheet(name) {
+        if (state.activeSheet === name) { closeSheet(); return; }
+        state.activeSheet = name;
+        sheetTitle.textContent = SHEET_TITLES[name];
+        sheetContainer.classList.remove('hidden');
+        document.querySelectorAll('.sheet-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('sheet-' + name).classList.remove('hidden');
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.sheet === name));
+        if (name === 'map') renderMapList();
+        if (name === 'rank') renderRankList();
+        if (name === 'shop') renderShopList();
+      }
+      function closeSheet() {
+        state.activeSheet = null;
+        sheetContainer.classList.add('hidden');
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      }
+      function flyTo(x, y, z, radius) {
+        camState.goalTarget.set(x, y, z);
+        camState.goalRadius = radius || 36;
+        clampTarget();
+        closeSheet();
+      }
+
+      function renderMapList() {
+        const list = document.getElementById('mapLocationsList');
+        list.innerHTML = landmarksData.map(l => `
+          <button type="button" data-fly="${l.id}" class="w-full px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 flex items-center justify-between text-left transition">
+            <div>
+              <div class="text-xs font-bold text-white">${l.name}</div>
+              <div class="text-[10px] text-amber-300">👑 ${l.owner}</div>
+            </div>
+            <span class="text-[10px] font-semibold text-cyan-300">Uchish →</span>
+          </button>
+        `).join('');
+        list.querySelectorAll('[data-fly]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const lm = landmarksData.find(x => x.id === btn.dataset.fly);
+            if (lm) flyTo(lm.pos[0], lm.pos[1], lm.pos[2], lm.radius);
+          });
+        });
+      }
+
+      function renderRankList() {
+        const list = document.getElementById('rankList');
+        if (state.rankTab === 'districts') {
+          const sorted = Object.entries(districtScores).sort((a, b) => b[1] - a[1]);
+          list.innerHTML = sorted.map(([name, pts], i) => `
+            <div class="px-3 py-2 rounded-xl ${name === state.district ? 'bg-cyan-500/20 border-cyan-400/50' : 'bg-slate-900/80 border-slate-800'} border flex items-center justify-between">
+              <div class="text-xs font-bold text-white">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1) + '.'} ${name} ${name === state.district ? '(Siz)' : ''}</div>
+              <div class="text-xs font-mono font-bold text-amber-300">${pts.toLocaleString('uz-UZ')} ball</div>
+            </div>
+          `).join('');
+        } else {
+          const players = [
+            { nick: '@ahmadov_ahror_', floors: 50, pts: 12400 },
+            { nick: '@sanjar.1040', floors: 42, pts: 9800 },
+            { nick: '@wodmonvch', floors: 35, pts: 7900 },
+            { nick: '@' + state.nick, floors: state.floors, pts: state.floors * 100 + 600 },
+            { nick: '@nistranskiy_01', floors: 18, pts: 4200 }
+          ].sort((a, b) => b.pts - a.pts);
+          list.innerHTML = players.map((p, i) => `
+            <div class="px-3 py-2 rounded-xl ${p.nick === '@' + state.nick ? 'bg-cyan-500/20 border-cyan-400/50' : 'bg-slate-900/80 border-slate-800'} border flex items-center justify-between">
+              <div class="text-xs font-bold text-white">${i + 1}. ${p.nick} <span class="text-slate-400 font-normal">(${p.floors} qavat)</span></div>
+              <div class="text-xs font-mono font-bold text-amber-300">${p.pts.toLocaleString('uz-UZ')}</div>
+            </div>
+          `).join('');
+        }
+      }
+
+      function renderShopList() {
+        const list = document.getElementById('shopLandmarksList');
+        list.innerHTML = landmarksData.filter(l => l.price > 0).map(l => `
+          <div class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-white truncate">${l.name}</div>
+              <div class="text-[10px] text-amber-300">👑 ${l.owner} · ${l.price.toLocaleString('uz-UZ')} so‘m</div>
+            </div>
+            <button type="button" data-buy="${l.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10px] shrink-0 transition">⚡ +20%</button>
+          </div>
+        `).join('');
+        list.querySelectorAll('[data-buy]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const lm = landmarksData.find(x => x.id === btn.dataset.buy);
+            if (!lm) return;
+            lm.owner = '@' + state.nick + ' (Siz!)';
+            lm.price = Math.round((lm.price * 1.2) / 1000) * 1000;
+            districtScores[state.district] = (districtScores[state.district] || 10000) + 500;
+            renderShopList();
+            showToast(`${lm.name} sizniki bo‘ldi! Tumaningizga +500 ball!`);
+            flyTo(lm.pos[0], lm.pos[1], lm.pos[2], lm.radius);
+          });
+        });
+      }
+
+      document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+      document.getElementById('closeSheetBtn').addEventListener('click', closeSheet);
+      document.querySelectorAll('.rank-tab').forEach(b => {
+        b.addEventListener('click', () => {
+          state.rankTab = b.dataset.rtab;
+          document.querySelectorAll('.rank-tab').forEach(x => {
+            const act = x.dataset.rtab === state.rankTab;
+            x.className = act ? 'rank-tab active py-1.5 rounded-xl text-xs font-bold bg-cyan-500/20 border border-cyan-400/50 text-cyan-200' : 'rank-tab py-1.5 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-slate-300';
+          });
+          renderRankList();
+        });
+      });
+
+      document.getElementById('floorsSlider').addEventListener('input', e => {
+        state.floors = Number(e.target.value);
+        districtScores[state.district] = (districtScores[state.district] || 10000) + 10;
+        rebuildUserHouse();
+      });
+      document.querySelectorAll('.chip-toggle').forEach(b => {
+        b.addEventListener('click', () => {
+          const opt = b.dataset.opt;
+          state[opt] = !state[opt];
+          b.classList.toggle('active', state[opt]);
+          rebuildUserHouse();
+        });
+      });
+      document.querySelectorAll('.car-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.car = b.dataset.car; state.garage = true;
+          rebuildUserHouse();
+          showToast(state.car === 'gelik' ? '🚙 Gelik G63 garajga qo‘yildi!' : '🚗 Malibu XL garajga qo‘yildi!');
+        });
+      });
+      document.getElementById('copyRefBtn').addEventListener('click', () => {
+        const link = `https://cityx.uz/?ref=${state.nick}`;
+        try { navigator.clipboard.writeText(link); } catch (e) {}
+        showToast('Referal havola nusxalandi: ' + link);
+      });
+      document.getElementById('simRefBtn').addEventListener('click', () => {
+        if (state.floors < 50) state.floors++;
+        document.getElementById('floorsSlider').value = state.floors;
+        districtScores[state.district] = (districtScores[state.district] || 10000) + 150;
+        state.objCount++;
+        document.getElementById('objCountBadge').textContent = state.objCount.toLocaleString('uz-UZ') + ' OBYEKT';
+        rebuildUserHouse();
+        showToast(`🎉 Do‘st qo‘shildi! Uyingiz ${state.floors} qavatga ko‘tarildi!`);
+      });
+      document.getElementById('launchFireworkBtn').addEventListener('click', () => {
+        const msg = document.getElementById('fireworkInput').value.trim() || 'CityX Muborak!';
+        document.getElementById('skyBannerText').textContent = '🎆 ' + msg;
+        document.getElementById('skyBannerAuthor').textContent = `👑 @${state.nick} · 1 kun yonib turadi`;
+        document.getElementById('skyBanner').classList.remove('hidden');
+        state.timeMode = 'night';
+        document.getElementById('timeIcon').textContent = '🌙';
+        closeSheet();
+        flyTo(0, 14, 0, 62);
+        spawnFireworkBurst(0, 26, 0);
+        setTimeout(() => spawnFireworkBurst(-14, 22, 8), 350);
+        setTimeout(() => spawnFireworkBurst(14, 24, -6), 700);
+        showToast('🎆 Shahar osmonida 3D salyut otildi!');
+      });
+      document.getElementById('leadMagnetBtn').addEventListener('click', () => showToast('📝 Arizangiz qabul qilindi!'));
+
+      function finishLogin(isGuest) {
+        const raw = document.getElementById('loginNick').value.trim().replace(/^@/, '') || 'mehmon';
+        state.nick = isGuest ? 'mehmon' : raw;
+        state.district = document.getElementById('loginDistrict').value;
+        document.getElementById('userProfileLine').textContent = `@${state.nick} · ${state.district}`;
+        document.getElementById('loginModal').classList.add('hidden');
+        rebuildUserHouse();
+        showToast(`Xush kelibsiz, @${state.nick}! Xaritada bemalol yuring`);
+      }
+      document.getElementById('enterCityBtn').addEventListener('click', () => finishLogin(false));
+      document.getElementById('guestBtn').addEventListener('click', () => finishLogin(true));
+      document.getElementById('homeFlyBtn').addEventListener('click', () => flyTo(userHousePos.x, 3, userHousePos.z, 30));
+      document.getElementById('toggleTimeBtn').addEventListener('click', () => {
+        if (state.timeMode === 'auto') { state.timeMode = 'night'; document.getElementById('timeIcon').textContent = '🌙'; }
+        else if (state.timeMode === 'night') { state.timeMode = 'day'; document.getElementById('timeIcon').textContent = '☀️'; }
+        else { state.timeMode = 'auto'; document.getElementById('timeIcon').textContent = '🌅'; }
+      });
+
+      // Share Modal
+      const shareModal = document.getElementById('shareModal');
+      let shotDataUrl = '', shotBlob = null;
+      document.getElementById('shareShotBtn').addEventListener('click', () => {
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const out = document.createElement('canvas');
+        const w = Math.min(1200, src.width), h = Math.round((src.height / src.width) * w);
+        out.width = w; out.height = h;
+        const ctx = out.getContext('2d');
+        ctx.drawImage(src, 0, 0, w, h);
+        const grad = ctx.createLinearGradient(0, h - 105, 0, h);
+        grad.addColorStop(0, 'rgba(5,9,20,0)'); grad.addColorStop(1, 'rgba(5,9,20,0.9)');
+        ctx.fillStyle = grad; ctx.fillRect(0, h - 105, w, 105);
+        ctx.fillStyle = '#00e5ff';
+        ctx.font = `800 ${Math.round(w * 0.036)}px "Space Grotesk", Inter, sans-serif`;
+        ctx.fillText('CityX', 28, h - 42);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `600 ${Math.round(w * 0.018)}px Inter, sans-serif`;
+        ctx.fillText(`@${state.nick} · ${state.district} · #${state.currentPlotId} · @cityx.uz`, 28, h - 18);
+        shotDataUrl = out.toDataURL('image/png');
+        document.getElementById('sharePreviewImg').src = shotDataUrl;
+        out.toBlob(b => { shotBlob = b; }, 'image/png');
+        shareModal.classList.remove('hidden'); shareModal.classList.add('flex');
+      });
+      document.getElementById('closeShareModalBtn').addEventListener('click', () => { shareModal.classList.add('hidden'); shareModal.classList.remove('flex'); });
+      document.getElementById('downloadShotBtn').addEventListener('click', () => {
+        const a = document.createElement('a'); a.href = shotDataUrl; a.download = `cityx_${state.nick}.png`; a.click();
+        showToast('Rasm yuklab olindi!');
+      });
+      document.getElementById('nativeShareBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.share && shotBlob) {
+            const file = new File([shotBlob], 'cityx_stories.png', { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: 'CityX 3D O‘zbekiston', text: 'Mening CityX shahrim! @cityx.uz', files: [file] });
+              return;
+            }
+          }
+          const a = document.createElement('a'); a.href = shotDataUrl; a.download = 'cityx_stories.png'; a.click();
+          showToast('Rasm yuklab olindi — Instagram Stories’ga joylang!');
+        } catch (e) {}
+      });
+      document.getElementById('copyShotBtn').addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && window.ClipboardItem && shotBlob) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': shotBlob })]);
+            showToast('Rasm buferga nusxalandi!'); return;
+          }
+        } catch (e) {}
+        showToast('Yuklab olish tugmasidan foydalaning');
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Main Loop
+      let trainX = -60, trainWait = 0, lastTime = performance.now();
+      const projV = new THREE.Vector3();
+      const houseTagEl = document.getElementById('userHouseTag');
+
+      function animate(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        updateSmoothDayNight(dt, now);
+        updateTraffic(dt);
+        updateFireworks(dt);
+
+        if (trainWait > 0) trainWait -= dt;
+        else {
+          trainX += dt * 9.5;
+          if (trainX > -0.2 && trainX < 0.35) { trainWait = 2.6; trainX = 0.4; }
+          if (trainX > 85) trainX = -85;
+          train.position.x = trainX;
+        }
+
+        if (flagMesh) flagMesh.rotation.y = Math.sin(now * 0.005) * 0.24;
+        for (const r of houseRotors) r.rotation.y += dt * 15;
+
+        camState.theta += (camState.goalTheta - camState.theta) * 0.1;
+        camState.phi += (camState.goalPhi - camState.phi) * 0.1;
+        camState.radius += (camState.goalRadius - camState.radius) * 0.1;
+        camState.target.lerp(camState.goalTarget, 0.12);
+
+        camera.position.x = camState.target.x + camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+        camera.position.y = camState.target.y + camState.radius * Math.cos(camState.phi);
+        camera.position.z = camState.target.z + camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+        camera.lookAt(camState.target);
+
+        projV.set(userHousePos.x, userRoofTopY + 1.5, userHousePos.z - 1.0).project(camera);
+        if (projV.z < 1) {
+          houseTagEl.style.display = 'block';
+          houseTagEl.style.left = `${(projV.x * 0.5 + 0.5) * window.innerWidth}px`;
+          houseTagEl.style.top = `${(-projV.y * 0.5 + 0.5) * window.innerHeight}px`;
+        } else {
+          houseTagEl.style.display = 'none';
+        }
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      rebuildUserHouse();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

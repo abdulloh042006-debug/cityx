@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.env
+.env.*
+!.env.example
+.private_receipts/
+.pytest_cache/
+apps/web/node_modules/
+apps/web/dist/
+dist/
+node_modules/
