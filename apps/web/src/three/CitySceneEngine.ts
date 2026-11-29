@@ -99,6 +99,7 @@ export class CitySceneEngine implements MultiplayerEntityAdapter {
   private callbacks: CitySceneCallbacks;
 
   private target = new THREE.Vector3(0, 0, 0);
+  private hasExplicitFocus = false;
   private spherical = { radius: 85, theta: Math.PI / 4, phi: Math.PI / 3.2 };
   private isDragging = false;
   private isPanningMouse = false;
@@ -173,7 +174,7 @@ export class CitySceneEngine implements MultiplayerEntityAdapter {
       .then(({ x, z }) => {
         if (this.disposed) return;
         this.initialTarget.set(x * 0.1, 0, z * 0.1);
-        this.target.copy(this.initialTarget);
+        if (!this.hasExplicitFocus) this.target.copy(this.initialTarget);
         this.updateCameraPosition();
       })
       .catch((error: unknown) => {
@@ -183,6 +184,7 @@ export class CitySceneEngine implements MultiplayerEntityAdapter {
   }
 
   public focusCoordinates(worldX: number, worldZ: number): void {
+    this.hasExplicitFocus = true;
     this.target.set(
       Math.max(-14000, Math.min(21000, worldX)) * 0.1,
       0,
@@ -193,6 +195,7 @@ export class CitySceneEngine implements MultiplayerEntityAdapter {
   }
 
   public resetCamera(): void {
+    this.hasExplicitFocus = false;
     this.target.copy(this.initialTarget);
     this.spherical = { radius: 85, theta: Math.PI / 4, phi: Math.PI / 3.2 };
     this.updateCameraPosition();

@@ -85,16 +85,17 @@ Reference: `https://github.com/isroilovmuhammadjon/Tesla-auto`, checked out at t
 | Real 3D buildings and roads | **Implemented in code; GPU preview unverified here** | Three.js extrudes the source building footprints/heights and road segments from nearby 500 m cells, culls distant cells, selects mapped landmarks and ray-checks camera movement against loaded buildings. |
 | 3D camera controls | **Implemented in code** | Orbit/rotation, zoom, mouse pan, two-finger pinch/pan, desktop modifier-pan, lighting, HD/Lite and camera reset remain wired to the Three.js scene. |
 | 2D Lite fallback | **Implemented and browser-verified** | Leaflet displays the same OSM footprints, roads, mapped POIs and landmarks; it supports pan, zoom and cell streaming. Mobile screenshot and zoom interaction were checked. |
+| OSM place search | **Implemented and browser-verified** | Lazy-loads the 8,171-record local `search.json` index through SWR; matches names, types and districts, then focuses the selected coordinates in both 3D and 2D. |
 | Virtual gameplay zones | **Partially implemented / API required** | Zone list is explicitly a separate virtual-coordinate layer; selection does not move the geographic map because an authoritative coordinate mapping is not present. |
 | Auth, wallets, ownership, vehicles, social and admin | **Backend/UI foundation in the archive; runtime API not connected in this preview** | The UI does not fabricate login, ownership or transaction success. |
 | Multiplayer and Telegram | **Backend integration boundaries exist; production validation required** | No synthetic multiplayer players are drawn. Telegram initData still requires server validation and configured bot/deployment infrastructure. |
 | Payment providers | **Not enabled** | Existing manual-review security boundary remains; no successful payment is simulated. |
-| Production deployment / GitHub update | **Not performed** | CityX repository access setup returned `GitHub authentication required`. Work is on a local `v0/cityx-osm-viewport` branch; no GitHub push is claimed. |
+| Production deployment / GitHub update | **Not performed** | The approved `Workspace.publish_project` attempt was blocked because connecting a repository under this workspace requires a paid plan. Work remains on the local `v0/cityx-osm-viewport` branch; no GitHub push is claimed. |
 
 ### Validation in this workspace
 
 - `pnpm run build`: PASS.
-- `pnpm run test`: 6/6 frontend tests PASS.
+- `pnpm run test`: 7/7 frontend tests PASS, including local OSM search selection.
 - Python backend unit suites: 22/22 PASS (8 + 9 + 5), re-run after the UI/map work; backend code was not changed.
 - OSM source check: 2,653 indexed cell files present; 13 districts and 12 landmarks. Aggregated counts are recorded in section 3.
-- Browser checks: mobile (369×540) and desktop (1365×900) OSM fallback screenshots; the Leaflet zoom control was exercised successfully. The 3D viewport code compiles, but this headless Chrome environment failed to create a WebGL context (`BindToCurrentSequence failed`), so its rendered orbit path is **not visually verified** here; the 2D fallback was shown instead.
+- Browser checks: mobile (369×540) OSM fallback, Leaflet zoom, and the search flow (`Amir Temur` → select a Yunusobod result → selected-place card and map focus). Desktop layout was checked at 1365×900. The 3D viewport code compiles, but this headless Chrome environment failed to create a WebGL context (`BindToCurrentSequence failed`), so its rendered orbit path is **not visually verified** here; the 2D fallback was shown instead.

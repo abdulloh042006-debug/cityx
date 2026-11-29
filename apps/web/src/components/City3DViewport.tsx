@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, Compass, Layers3, LocateFixed, MapPinned, Moon, RotateCcw, RotateCw, Sun, UserRound, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, Compass, Layers3, LocateFixed, MapPinned, Moon, RotateCcw, RotateCw, Search, Sun, UserRound, X } from "lucide-react";
 import { DistrictItem } from "../api/client";
 import { CityXMark } from "./CityXMark";
 import { TashkentMap2DFallback } from "./TashkentMap2DFallback";
+import { CitySearchPanel } from "./CitySearchPanel";
+import type { OSMSearchSelection } from "./CitySearchPanel";
 import { CitySceneEngine, LightingMode, QualityMode } from "../three/CitySceneEngine";
 import type { MapLandmarkSelection } from "../three/TashkentMapLayer";
 
@@ -12,6 +14,8 @@ interface Props {
   onSelectLandmark?: (selection: MapLandmarkSelection) => void;
   serviceStatus?: string | null;
 }
+
+type SelectedPlace = MapLandmarkSelection & { kind?: string; district?: string };
 
 function detectWebGLSupport(): boolean {
   try {
@@ -25,6 +29,8 @@ function detectWebGLSupport(): boolean {
 export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, serviceStatus }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CitySceneEngine | null>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const focusLocationRef = useRef<{ x: number; z: number } | null>(null);
   const onSelectRef = useRef(onSelectLandmark);
   const [quality, setQuality] = useState<QualityMode>("hd");
   const [lighting, setLighting] = useState<LightingMode>("night");
@@ -35,7 +41,9 @@ export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, s
   const [contextLost, setContextLost] = useState(false);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string | null>(null);
-  const [selectedPlace, setSelectedPlace] = useState<MapLandmarkSelection | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [focusLocation, setFocusLocation] = useState<{ x: number; z: number } | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
 
   useEffect(() => {
     onSelectRef.current = onSelectLandmark;
@@ -63,6 +71,7 @@ export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, s
         },
       });
       engineRef.current = engine;
+      if (focusLocationRef.current) engine.focusCoordinates(focusLocationRef.current.x, focusLocationRef.current.z);
       setWebglError(null);
       setContextLost(false);
       return () => {
@@ -85,7 +94,7 @@ export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, s
   return (
     <section className="cityx-world-view" aria-label="CITYX Toshkent virtual shahri">
       {fallback2D ? (
-        <TashkentMap2DFallback onStatus={setMapStatus} onSelectLandmark={(selection) => {
+        <TashkentMap2DFallback focusLocation={focusLocation} onStatus={setMapStatus} onSelectLandmark={(selection) => {
           setSelectedPlace(selection);
           onSelectRef.current?.(selection);
         }} />
@@ -104,10 +113,34 @@ export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, s
           <span><strong>REAL CITY LAYER</strong><small>{mapStatus}{fps !== null && show3D ? ` · ${fps} FPS` : ""}</small></span>
         </div>
         <div className="cityx-top-actions">
+          <button
+            ref={searchTriggerRef}
+            type="button"
+            className="cityx-search-trigger"
+            onClick={() => setSearchOpen((value) => !value)}
+            aria-expanded={searchOpen}
+            aria-controls="cityx-search-panel"
+            aria-label="Toshkentdan joy qidirish"
+          ><Search size={16} /></button>
           <Link to="/auth" className="cityx-signin"><UserRound size={15} /><span>Kirish</span></Link>
           <Link to="/intro" className="cityx-about" aria-label="Mahsulot haqida"><Compass size={17} /></Link>
         </div>
       </header>
+
+      <CitySearchPanel
+        open={searchOpen}
+        onClose={() => {
+          setSearchOpen(false);
+          searchTriggerRef.current?.focus();
+        }}
+        onSelect={(place: OSMSearchSelection) => {
+          const location = { x: place.x, z: place.z };
+          focusLocationRef.current = location;
+          setFocusLocation(location);
+          engineRef.current?.focusCoordinates(place.x, place.z);
+          setSelectedPlace({ id: place.id, name: place.name, kind: place.kind, district: place.district });
+        }}
+      />
 
       <div className="cityx-world-left">
         <div className="cityx-world-card cityx-map-identity">
@@ -147,7 +180,12 @@ export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, s
             <button onClick={() => setQuality((value) => (value === "hd" ? "lite" : "hd"))} aria-label="Grafika sifatini almashtirish"><span className="cityx-hd-label">{quality.toUpperCase()}</span></button>
           </div>
           <div className="cityx-control-group">
-            <button onClick={() => engineRef.current?.resetCamera()} aria-label="Boshlang‘ich ko‘rinishga qaytish"><LocateFixed size={16} /></button>
+            <button onClick={() => {
+              engineRef.current?.resetCamera();
+              focusLocationRef.current = null;
+              setFocusLocation(null);
+              setSelectedPlace(null);
+            }} aria-label="Boshlang‘ich ko‘rinishga qaytish"><LocateFixed size={16} /></button>
             <button onClick={() => setFallback2D(true)} aria-label="2D xaritaga o‘tish"><span className="cityx-hd-label">2D</span></button>
           </div>
         </> : <div className="cityx-control-group">
@@ -157,9 +195,9 @@ export const City3DViewport: React.FC<Props> = ({ districts, onSelectLandmark, s
 
       {selectedPlace && <aside className="cityx-selected-place" aria-live="polite">
         <button className="cityx-selected-close" aria-label="Joy ma’lumotini yopish" onClick={() => setSelectedPlace(null)}><X size={15} /></button>
-        <span className="cityx-eyebrow"><MapPinned size={12} /> OSM LANDMARK · MANBA JOYI</span>
+        <span className="cityx-eyebrow"><MapPinned size={12} /> {selectedPlace.kind ? `${selectedPlace.kind.toUpperCase()} · OSM` : "OSM LANDMARK · MANBA JOYI"}</span>
         <strong>{selectedPlace.name}</strong>
-        <small>OSM ma’lumotidagi haqiqiy joy koordinatasi</small>
+        <small>{selectedPlace.district ? `${selectedPlace.district} · OSM koordinatasi` : "OSM ma’lumotidagi haqiqiy joy koordinatasi"}</small>
       </aside>}
 
       {serviceStatus && <div className="cityx-service-status" role="status">{serviceStatus}</div>}

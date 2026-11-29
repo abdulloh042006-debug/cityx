@@ -61,6 +61,32 @@ describe("CityX Phase 0.4.2 Frontend Forms, Routes & Security Integration", () =
     await waitFor(() => expect(screen.getAllByText(/OSM index unavailable \(404\)/i).length).toBeGreaterThan(0));
   });
 
+  it("searches local OSM places and focuses the selected location", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/map/search.json")) {
+        return jsonResponse([["ko'cha", "Amir Temur shoh ko‘chasi", 17, -300, "Yunusobod Tumani"]]);
+      }
+      if (url.includes("/map/index.json")) {
+        return jsonResponse({ cell: 500, cells: ["0_0"], spawn: [0, 0, 0, 0], landmarks: [] });
+      }
+      if (url.includes("/map/cells/")) return jsonResponse({ b: [], r: [], o: [], p: [] });
+      if (url.includes("/api/city/map")) {
+        return jsonResponse({ ok: true, world_size_m: 1200, districts: [], landmarks: [], taxi_fares: {}, user_home: null });
+      }
+      return jsonResponse({ error: "Not found" }, 404);
+    });
+
+    renderAt("/");
+    fireEvent.click(screen.getByRole("button", { name: /Toshkentdan joy qidirish/i }));
+    const input = await screen.findByRole("searchbox", { name: /Manzil, ko‘cha yoki joy nomi/i });
+    fireEvent.change(input, { target: { value: "Amir Temur" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Amir Temur shoh ko‘chasi/i }));
+
+    expect(await screen.findByText("Amir Temur shoh ko‘chasi")).toBeInTheDocument();
+    expect(screen.getByText(/Yunusobod Tumani · OSM koordinatasi/i)).toBeInTheDocument();
+  });
+
   it("renders Uzbek Latin introduction and calls /api/city/overview", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       jsonResponse({

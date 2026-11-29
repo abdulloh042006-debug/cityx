@@ -22,10 +22,14 @@ type OSMIndex = {
 type TashkentMap2DFallbackProps = {
   onSelectLandmark?: (landmark: MapLandmarkSelection) => void;
   onStatus?: (status: string) => void;
+  focusLocation?: { x: number; z: number } | null;
 };
 
-export function TashkentMap2DFallback({ onSelectLandmark, onStatus }: TashkentMap2DFallbackProps) {
+export function TashkentMap2DFallback({ onSelectLandmark, onStatus, focusLocation }: TashkentMap2DFallbackProps) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const indexReadyRef = useRef(false);
+  const focusLocationRef = useRef(focusLocation);
   const onSelectRef = useRef(onSelectLandmark);
   const onStatusRef = useRef(onStatus);
   const [status, setStatus] = useState("Toshkent xaritasi yuklanmoqda");
@@ -41,6 +45,12 @@ export function TashkentMap2DFallback({ onSelectLandmark, onStatus }: TashkentMa
   useEffect(() => {
     onStatusRef.current?.(status);
   }, [status]);
+
+  useEffect(() => {
+    focusLocationRef.current = focusLocation;
+    if (!focusLocation || !indexReadyRef.current || !mapRef.current) return;
+    mapRef.current.flyTo([-focusLocation.z, focusLocation.x], Math.max(mapRef.current.getZoom(), 0), { duration: 0.75 });
+  }, [focusLocation]);
 
   useEffect(() => {
     if (!mapElementRef.current) return;
@@ -62,6 +72,7 @@ export function TashkentMap2DFallback({ onSelectLandmark, onStatus }: TashkentMa
       maxBoundsViscosity: 0.75,
       preferCanvas: true,
     });
+    mapRef.current = map;
     const boundsLayer = L.layerGroup().addTo(map);
     L.control.zoom({ position: "topright" }).addTo(map);
 
@@ -172,9 +183,11 @@ export function TashkentMap2DFallback({ onSelectLandmark, onStatus }: TashkentMa
         const minZ = Math.min(...zs) * cellSize;
         const maxZ = (Math.max(...zs) + 1) * cellSize;
         map.setMaxBounds(L.latLngBounds([[-maxZ, minX], [-minZ, maxX]]).pad(0.06));
-        const spawnX = mapIndex.spawn?.[0] ?? 0;
-        const spawnZ = mapIndex.spawn?.[1] ?? 0;
-        map.setView([-spawnZ, spawnX], -1, { animate: false });
+        const initialFocus = focusLocationRef.current;
+        const spawnX = initialFocus?.x ?? mapIndex.spawn?.[0] ?? 0;
+        const spawnZ = initialFocus?.z ?? mapIndex.spawn?.[1] ?? 0;
+        map.setView([-spawnZ, spawnX], initialFocus ? 0 : -1, { animate: false });
+        indexReadyRef.current = true;
 
         for (const landmark of mapIndex.landmarks) {
           const pin = L.circleMarker([-landmark.z, landmark.x], {
@@ -199,6 +212,8 @@ export function TashkentMap2DFallback({ onSelectLandmark, onStatus }: TashkentMa
       map.off("moveend", onMoveEnd);
       for (const controller of pending.values()) controller.abort();
       pending.clear();
+      indexReadyRef.current = false;
+      mapRef.current = null;
       map.remove();
     };
   }, []);
