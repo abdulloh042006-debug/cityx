@@ -6,7 +6,7 @@ const ROAD_COLORS = ["#303a3c", "#414a4c", "#596265"];
 
 type BuildingRecord = [number, number, string | number, string | number, number[]];
 type RoadRecord = [number, number, number, number, string, number[]];
-type InfrastructureRecord = [string, string, number, number, number | string?];
+type InfrastructureRecord = [string, string, number, number, (number | string)?];
 type PointOfInterestRecord = [string, string, number, number, string?];
 type OSMCell = {
   b?: BuildingRecord[];
@@ -293,12 +293,14 @@ export class TashkentMapLayer {
     // 500 m cell. Names remain in the source data for the 2D map/search UI; these
     // compact 3D markers are visual indicators, not individually interactive objects.
     const pointRecords: Array<{ kind: string; category: string; x: number; z: number; source: "infrastructure" | "poi" }> = [];
-    for (const [kind, _name, x, z] of data.o ?? []) {
+    for (const record of data.o ?? []) {
+      const [kind, , x, z] = record;
       if (Number.isFinite(x) && Number.isFinite(z)) {
         pointRecords.push({ kind, category: "", x, z, source: "infrastructure" });
       }
     }
-    for (const [kind, _name, x, z, category = ""] of data.p ?? []) {
+    for (const record of data.p ?? []) {
+      const [kind, , x, z, category = ""] = record;
       if (Number.isFinite(x) && Number.isFinite(z)) {
         pointRecords.push({ kind, category, x, z, source: "poi" });
       }
