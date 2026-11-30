@@ -6,7 +6,14 @@ const ROAD_COLORS = ["#303a3c", "#414a4c", "#596265"];
 
 type BuildingRecord = [number, number, string | number, string | number, number[]];
 type RoadRecord = [number, number, number, number, string, number[]];
-type OSMCell = { b?: BuildingRecord[]; r?: RoadRecord[] };
+type InfrastructureRecord = [string, string, number, number, number | string?];
+type PointOfInterestRecord = [string, string, number, number, string?];
+type OSMCell = {
+  b?: BuildingRecord[];
+  r?: RoadRecord[];
+  o?: InfrastructureRecord[];
+  p?: PointOfInterestRecord[];
+};
 type OSMIndex = {
   cell: number;
   cells: string[];
@@ -27,6 +34,7 @@ export class TashkentMapLayer {
   private selectedCell = "";
   private disposed = false;
   private onStatus: (status: string) => void;
+  private cameraRadius = 85;
 
   constructor(onStatus: (status: string) => void) {
     this.onStatus = onStatus;
@@ -50,7 +58,15 @@ export class TashkentMapLayer {
   }
 
   update(targetX: number, targetZ: number, cameraRadius: number): void {
+    this.cameraRadius = cameraRadius;
     if (!this.index || this.disposed) return;
+
+    // Keep dense OSM point markers hidden at city-wide zoom levels.
+    const showPointMarkers = cameraRadius <= 120;
+    for (const cell of this.loadedCells.values()) {
+      const markers = cell.getObjectByName("osm-point-of-interest-markers");
+      if (markers) markers.visible = showPointMarkers;
+    }
     const cellSize = this.index.cell;
     const centerX = Math.floor((targetX / METERS_TO_WORLD) / cellSize);
     const centerZ = Math.floor((targetZ / METERS_TO_WORLD) / cellSize);
@@ -163,6 +179,8 @@ export class TashkentMapLayer {
       const data = (await response.json()) as OSMCell;
       if (this.disposed || controller.signal.aborted) return;
       const group = this.buildCell(key, data);
+      const pointMarkers = group.getObjectByName("osm-point-of-interest-markers");
+      if (pointMarkers) pointMarkers.visible = this.cameraRadius <= 120;
       this.group.add(group);
       this.loadedCells.set(key, group);
     } catch (error) {
@@ -270,6 +288,78 @@ export class TashkentMapLayer {
       roads.receiveShadow = true;
       group.add(roads);
     }
+
+    // OSM infrastructure (o) and POIs (p) are rendered as one instanced mesh per
+    // 500 m cell. Names remain in the source data for the 2D map/search UI; these
+    // compact 3D markers are visual indicators, not individually interactive objects.
+    const pointRecords: Array<{ kind: string; category: string; x: number; z: number; source: "infrastructure" | "poi" }> = [];
+    for (const [kind, _name, x, z] of data.o ?? []) {
+      if (Number.isFinite(x) && Number.isFinite(z)) {
+        pointRecords.push({ kind, category: "", x, z, source: "infrastructure" });
+      }
+    }
+    for (const [kind, _name, x, z, category = ""] of data.p ?? []) {
+      if (Number.isFinite(x) && Number.isFinite(z)) {
+        pointRecords.push({ kind, category, x, z, source: "poi" });
+      }
+    }
+
+    if (pointRecords.length > 0) {
+      const geometry = new THREE.OctahedronGeometry(0.13, 0);
+      const material = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.58,
+        metalness: 0.08,
+      });
+      const markers = new THREE.InstancedMesh(geometry, material, pointRecords.length);
+      markers.name = "osm-point-of-interest-markers";
+      markers.userData.cityxPointOfInterestMarkers = true;
+      markers.userData.pointCount = pointRecords.length;
+      markers.castShadow = false;
+      markers.receiveShadow = false;
+
+      const dummy = new THREE.Object3D();
+      const markerColor = new THREE.Color();
+      pointRecords.forEach((point, index) => {
+        const kind = point.kind.toLocaleLowerCase();
+        const category = point.category.toLocaleLowerCase();
+        const label = `${kind} ${category}`;
+
+        if (/metro|entrance|station/.test(label)) {
+          markerColor.set("#e9bd4a");
+        } else if (/bus/.test(label)) {
+          markerColor.set("#8dc7e7");
+        } else if (/signal|traffic/.test(label)) {
+          markerColor.set("#70d9ae");
+        } else if (/pharmacy|dorixona/.test(label)) {
+          markerColor.set("#98d18b");
+        } else if (/mosque|masjid|place_of_worship/.test(label)) {
+          markerColor.set("#74bda8");
+        } else if (/restaurant|fast_food|fastfud|food/.test(label)) {
+          markerColor.set("#ef9f63");
+        } else if (/supermarket|shop|store|dokon/.test(label)) {
+          markerColor.set("#8dc7e7");
+        } else {
+          markerColor.set(point.source === "infrastructure" ? "#e9bd4a" : "#58d7c6");
+        }
+
+        const isTransit = /metro|entrance|station/.test(label);
+        const isSignal = /signal|traffic/.test(label);
+        const scale = isTransit ? 1.55 : isSignal ? 1.15 : 1;
+        dummy.position.set(point.x * METERS_TO_WORLD, 0.16, point.z * METERS_TO_WORLD);
+        dummy.rotation.set(0, Math.PI / 4, 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        markers.setMatrixAt(index, dummy.matrix);
+        markers.setColorAt(index, markerColor);
+      });
+
+      markers.instanceMatrix.needsUpdate = true;
+      if (markers.instanceColor) markers.instanceColor.needsUpdate = true;
+      markers.visible = this.cameraRadius <= 120;
+      group.add(markers);
+    }
+
     return group;
   }
 
